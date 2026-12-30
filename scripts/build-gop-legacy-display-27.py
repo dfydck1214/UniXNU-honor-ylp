@@ -1030,7 +1030,7 @@ es_by_div = {}
 for i, (_, d) in enumerate(hid_es_slots):
     es_by_div.setdefault(d, []).append(i)
 es_slot_of = {}
-for es_vt in ('__ZTV16YlpAccelService', '__ZTV15YlpGyroService', '__ZTV22YlpOrientationService'):
+for es_vt in ('__ZTV15YlpAccelService', '__ZTV14YlpGyroService', '__ZTV21YlpOrientationService'):
     es_entries = object_vtable(accel_svc_raw, accel_svc_syms, es_vt, len(hid_es_slots))
     require(all(es_entries), f'{es_vt}: expected {len(hid_es_slots)} IOHIDEventService slots')
     for i, (ename, word) in enumerate(es_entries):

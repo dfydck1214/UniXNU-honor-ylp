@@ -391,7 +391,7 @@ hsyms = []
 for i in range(hcnt):
     ix, kind, sec, _, va = struct.unpack_from('<IBBHQ', hraw, hsy + i * 16)
     hsyms.append((hraw[hstr + ix:hraw.index(b'\0', hstr + ix)].decode(), va, kind))
-hvt = next(va for name, va, _ in hsyms if name == '__ZTV12YlpHidInput')
+hvt = next(va for name, va, _ in hsyms if name == '__ZTV11YlpHidInput')
 hrel = {}
 for seg in hom['segments']:
     for sec in seg['sections']:
@@ -411,7 +411,7 @@ hbindings = {
 }
 howned = []
 for i, name in enumerate(hcompiled):
-    if name.startswith(('__ZN12YlpHidInput', '__ZNK12YlpHidInput')):
+    if name.startswith(('__ZN11YlpHidInput', '__ZNK11YlpHidInput')):
         howned.append(i)
     elif '11IOHIDDevice' in name:
         hbindings[name] = hid_methods[i]
