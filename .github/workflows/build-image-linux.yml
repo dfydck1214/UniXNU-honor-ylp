@@ -118,8 +118,19 @@ jobs:
                  "    gfx.symlink_to((Path(os.environ['YLP_IOGRAPHICS_DIR']) / 'IOGraphicsFamily/IOKit/graphics').resolve())\n")
           assert s.count(anchor) == 1, s.count(anchor)
           s = s.replace(anchor, add + anchor, 1)
+          stub = ("import re as _re\n"
+                  "_ddk = _re.compile(r'#\\s*include\\s*<((?:HIDDriverKit|DriverKit)/[^>]+)>')\n"
+                  "for _root in (iohid_repo / 'IOHIDFamily', iohid_repo / 'IOHIDSystem/IOKit/hidsystem'):\n"
+                  "    for _h in sorted(_root.rglob('*.h')):\n"
+                  "        for _m in _ddk.finditer(_h.read_text(errors='ignore')):\n"
+                  "            _dst = iohid_inc / _m.group(1)\n"
+                  "            if not _dst.exists():\n"
+                  "                _dst.parent.mkdir(parents=True, exist_ok=True)\n"
+                  "                _dst.write_text('/* Linux validation stub: KERNEL-mode DriverKit headers declare no classes. */\\n')\n"
+                  "                print('stub DriverKit header', _m.group(1))\n")
+          s = s.replace(anchor + "\n", anchor + "\n" + stub, 1)
           p.write_text(s)
-          print('patched build-gop-legacy-display-27.py LLVM lookup and IOGraphics header')
+          print('patched build-gop-legacy-display-27.py LLVM lookup, IOGraphics header and DriverKit header stubs')
           PY
 
       - name: Checkout upstream UniXNU
