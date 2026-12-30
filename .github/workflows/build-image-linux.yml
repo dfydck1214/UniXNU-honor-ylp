@@ -89,6 +89,21 @@ jobs:
         with:
           path: device
 
+      - name: Patch YLP display archive script for a Linux LLVM lookup
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('device/scripts/build-gop-legacy-display-27.py')
+          s = p.read_text()
+          old = "llvm = Path(run(['brew', '--prefix', 'llvm'], text=True).strip()) / 'bin'"
+          new = ("_llvm_objcopy = __import__('shutil').which('llvm-objcopy')\n"
+                 "llvm = Path(_llvm_objcopy).parent if _llvm_objcopy else Path(run(['brew', '--prefix', 'llvm'], text=True).strip()) / 'bin'")
+          assert s.count(old) == 1, s.count(old)
+          p.write_text(s.replace(old, new, 1))
+          print('patched build-gop-legacy-display-27.py LLVM lookup')
+          PY
+
       - name: Checkout upstream UniXNU
         run: |
           set -euo pipefail
