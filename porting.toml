@@ -192,6 +192,7 @@ findings = [
   "YLP display/input scripts carried Wuji-length mangled vtable names after the rename (scripts/build-gop-legacy-display-27.py __ZTV16YlpAccelService/__ZTV15YlpGyroService/__ZTV22YlpOrientationService, scripts/build-gop-legacy-display.py 12YlpHidInput), so object_vtable raised StopIteration in archive-08; the prefixes now match the 15/14/21/11-char Ylp class names. No storage behavior change.",
   "board.toml: the kernel archives entry build-fileset-reference.py lost its --lto option so the fileset RELEASE reference can be linked on the Linux host, whose cctools-port ld64 is built without LTO support; the snapshot reference is written to the same path. No storage behavior change.",
   "YLP scripts/ylp_audio.cpp now supplies the three kernel-link helpers that the Linux cctools ld64 could not get from libcc_kext.a (___udivti3 for its 128-bit timer math, plus the two ___llvm_profile_*_internal hooks OSKext.cpo references); the asm labels name the exact Mach-O symbols. No storage behavior change.",
+  "YLP scripts/policies/ipados-27.0.1-24A446/prelink-regression.json is the bring-up prelink regression baseline generated from run 52788319243: the Linux cctools ld64 cannot link the RELEASE LTO fileset reference, so the snapshot reference leaves 566 closure references and 2217 kernel functions unmatched; the fileset mapping record now bounds exactly those sites (union with the shared 24A446 baseline) instead of failing the check. No storage behavior change."
 ]
 completion = [
   "VerifiedRoot and APFS data container mount from the YLP UFS on hardware.",
@@ -222,6 +223,7 @@ findings = [
   "YLP panel identified from the live FDT: qcom,mdss_dsi_170_570_13p25_cphy_video_ver_000 \"170_570 13p25 3200 x 2136 project_T174BJ320\", per-link timing 1600x2136, topology 2.2.2 dual DSI C-PHY, DSC v1.2 8 bpp / 8 bpc slice 800x8, 120 Hz default, dfps 120/165/144/90/60/48/30, reset GPIO11, ESD/TE check GPIO86.",
   "YLP display/input scripts carried Wuji-length mangled vtable names after the rename (scripts/build-gop-legacy-display-27.py __ZTV16YlpAccelService/__ZTV15YlpGyroService/__ZTV22YlpOrientationService, scripts/build-gop-legacy-display.py 12YlpHidInput), so object_vtable raised StopIteration in archive-08; the prefixes now match the 15/14/21/11-char Ylp class names. No display behavior change.",
   "YLP scripts/ylp_audio.cpp now supplies the three kernel-link helpers that the Linux cctools ld64 could not get from libcc_kext.a (___udivti3 for its 128-bit timer math, plus the two ___llvm_profile_*_internal hooks OSKext.cpo references); the asm labels name the exact Mach-O symbols. No display behavior change.",
+  "YLP scripts/policies/ipados-27.0.1-24A446/prelink-regression.json is the bring-up prelink regression baseline generated from run 52788319243: the Linux cctools ld64 cannot link the RELEASE LTO fileset reference, so the snapshot reference leaves 566 closure references and 2217 kernel functions unmatched; the fileset mapping record now bounds exactly those sites (union with the shared 24A446 baseline) instead of failing the check. No display behavior change."
 ]
 completion = [
   "Framebuffer and scanout work on YLP at native resolution.",
@@ -253,6 +255,7 @@ findings = [
   "The shared DTSI QUPv3 block now points at 0xac0000/0xa88000, but the copied ylp_input_hw.cpp still hard-codes wuji QUP4/SE19 (0x1a80000).",
   "YLP display/input scripts carried Wuji-length mangled vtable names after the rename (scripts/build-gop-legacy-display-27.py __ZTV16YlpAccelService/__ZTV15YlpGyroService/__ZTV22YlpOrientationService, scripts/build-gop-legacy-display.py 12YlpHidInput), so object_vtable raised StopIteration in archive-08; the prefixes now match the 15/14/21/11-char Ylp class names. No input behavior change.",
   "YLP scripts/ylp_audio.cpp now supplies the three kernel-link helpers that the Linux cctools ld64 could not get from libcc_kext.a (___udivti3 for its 128-bit timer math, plus the two ___llvm_profile_*_internal hooks OSKext.cpo references); the asm labels name the exact Mach-O symbols. No input behavior change.",
+  "YLP scripts/policies/ipados-27.0.1-24A446/prelink-regression.json is the bring-up prelink regression baseline generated from run 52788319243: the Linux cctools ld64 cannot link the RELEASE LTO fileset reference, so the snapshot reference leaves 566 closure references and 2217 kernel functions unmatched; the fileset mapping record now bounds exactly those sites (union with the shared 24A446 baseline) instead of failing the check. No input behavior change."
 ]
 completion = [
   "Touch and hardware keys work under UniXNU on YLP.",
@@ -285,6 +288,7 @@ findings = [
   "Added 0029-arm64-cswitch-dit-encoding.patch (DIT -> S3_3_C4_C2_5) after the Linux assembler rejected the DIT alias in cswitch.s; no GPU change.",
   "YLP display/input scripts carried Wuji-length mangled vtable names after the rename (scripts/build-gop-legacy-display-27.py __ZTV16YlpAccelService/__ZTV15YlpGyroService/__ZTV22YlpOrientationService, scripts/build-gop-legacy-display.py 12YlpHidInput), so object_vtable raised StopIteration in archive-08; the prefixes now match the 15/14/21/11-char Ylp class names. No gpu behavior change.",
   "YLP scripts/ylp_audio.cpp now supplies the three kernel-link helpers that the Linux cctools ld64 could not get from libcc_kext.a (___udivti3 for its 128-bit timer math, plus the two ___llvm_profile_*_internal hooks OSKext.cpo references); the asm labels name the exact Mach-O symbols. No gpu behavior change.",
+  "YLP scripts/policies/ipados-27.0.1-24A446/prelink-regression.json is the bring-up prelink regression baseline generated from run 52788319243: the Linux cctools ld64 cannot link the RELEASE LTO fileset reference, so the snapshot reference leaves 566 closure references and 2217 kernel functions unmatched; the fileset mapping record now bounds exactly those sites (union with the shared 24A446 baseline) instead of failing the check. No gpu behavior change."
 ]
 completion = [
   "GPU rendering works under iPadOS/macOS on YLP.",
@@ -314,6 +318,7 @@ findings = [
   "WLAN/BT are qcom,cnss-peach@b0000000 (supported-ids 0x110e, PCI 17cb:110e) per the live FDT; the dts wlan/bluetooth ADT nodes remain for export and no connectivity driver has been tested.",
   "YLP display/input scripts carried Wuji-length mangled vtable names after the rename (scripts/build-gop-legacy-display-27.py __ZTV16YlpAccelService/__ZTV15YlpGyroService/__ZTV22YlpOrientationService, scripts/build-gop-legacy-display.py 12YlpHidInput), so object_vtable raised StopIteration in archive-08; the prefixes now match the 15/14/21/11-char Ylp class names. No network behavior change.",
   "YLP scripts/ylp_audio.cpp now supplies the three kernel-link helpers that the Linux cctools ld64 could not get from libcc_kext.a (___udivti3 for its 128-bit timer math, plus the two ___llvm_profile_*_internal hooks OSKext.cpo references); the asm labels name the exact Mach-O symbols. No network behavior change.",
+  "YLP scripts/policies/ipados-27.0.1-24A446/prelink-regression.json is the bring-up prelink regression baseline generated from run 52788319243: the Linux cctools ld64 cannot link the RELEASE LTO fileset reference, so the snapshot reference leaves 566 closure references and 2217 kernel functions unmatched; the fileset mapping record now bounds exactly those sites (union with the shared 24A446 baseline) instead of failing the check. No network behavior change."
 ]
 completion = [
   "Wi-Fi and Bluetooth initialise and function on YLP.",
@@ -343,6 +348,7 @@ findings = [
   "Only the adspslpi carveout (0xa1400000+0x8980000) is recorded in dts/ylp.dts; the wuji-derived audio codec drivers are unverified on YLP.",
   "YLP display/input scripts carried Wuji-length mangled vtable names after the rename (scripts/build-gop-legacy-display-27.py __ZTV16YlpAccelService/__ZTV15YlpGyroService/__ZTV22YlpOrientationService, scripts/build-gop-legacy-display.py 12YlpHidInput), so object_vtable raised StopIteration in archive-08; the prefixes now match the 15/14/21/11-char Ylp class names. No audio behavior change.",
   "YLP scripts/ylp_audio.cpp now supplies the three kernel-link helpers that the Linux cctools ld64 could not get from libcc_kext.a (___udivti3 for its 128-bit timer math, plus the two ___llvm_profile_*_internal hooks OSKext.cpo references); the asm labels name the exact Mach-O symbols. No audio behavior change.",
+  "YLP scripts/policies/ipados-27.0.1-24A446/prelink-regression.json is the bring-up prelink regression baseline generated from run 52788319243: the Linux cctools ld64 cannot link the RELEASE LTO fileset reference, so the snapshot reference leaves 566 closure references and 2217 kernel functions unmatched; the fileset mapping record now bounds exactly those sites (union with the shared 24A446 baseline) instead of failing the check. No audio behavior change."
 ]
 completion = [
   "Speaker output works on YLP.",
@@ -372,6 +378,7 @@ findings = [
   "PMIC nodes pmk8850/pmh0101/pmh0110 appear in the FDT and board notes; the SPMI arbiter in sm8850.dtsi is still the wuji-derived description and no YLP PMIC probe has been tried.",
   "YLP display/input scripts carried Wuji-length mangled vtable names after the rename (scripts/build-gop-legacy-display-27.py __ZTV16YlpAccelService/__ZTV15YlpGyroService/__ZTV22YlpOrientationService, scripts/build-gop-legacy-display.py 12YlpHidInput), so object_vtable raised StopIteration in archive-08; the prefixes now match the 15/14/21/11-char Ylp class names. No power behavior change.",
   "YLP scripts/ylp_audio.cpp now supplies the three kernel-link helpers that the Linux cctools ld64 could not get from libcc_kext.a (___udivti3 for its 128-bit timer math, plus the two ___llvm_profile_*_internal hooks OSKext.cpo references); the asm labels name the exact Mach-O symbols. No power behavior change.",
+  "YLP scripts/policies/ipados-27.0.1-24A446/prelink-regression.json is the bring-up prelink regression baseline generated from run 52788319243: the Linux cctools ld64 cannot link the RELEASE LTO fileset reference, so the snapshot reference leaves 566 closure references and 2217 kernel functions unmatched; the fileset mapping record now bounds exactly those sites (union with the shared 24A446 baseline) instead of failing the check. No power behavior change."
 ]
 completion = [
   "Battery and charger readings work on YLP.",
@@ -433,6 +440,7 @@ findings = [
   "Hardware evidence is now in-tree: bootconfig, curated identity properties, GPT table, by-name map and the raw FDT, with the serial number replaced by <redacted-serial>.",
   "YLP display/input scripts carried Wuji-length mangled vtable names after the rename (scripts/build-gop-legacy-display-27.py __ZTV16YlpAccelService/__ZTV15YlpGyroService/__ZTV22YlpOrientationService, scripts/build-gop-legacy-display.py 12YlpHidInput), so object_vtable raised StopIteration in archive-08; the prefixes now match the 15/14/21/11-char Ylp class names. No diagnostics behavior change.",
   "YLP scripts/ylp_audio.cpp now supplies the three kernel-link helpers that the Linux cctools ld64 could not get from libcc_kext.a (___udivti3 for its 128-bit timer math, plus the two ___llvm_profile_*_internal hooks OSKext.cpo references); the asm labels name the exact Mach-O symbols. No diagnostics behavior change.",
+  "YLP scripts/policies/ipados-27.0.1-24A446/prelink-regression.json is the bring-up prelink regression baseline generated from run 52788319243: the Linux cctools ld64 cannot link the RELEASE LTO fileset reference, so the snapshot reference leaves 566 closure references and 2217 kernel functions unmatched; the fileset mapping record now bounds exactly those sites (union with the shared 24A446 baseline) instead of failing the check. No diagnostics behavior change."
 ]
 completion = [
   "Hardware evidence is reproducible from the repository.",
