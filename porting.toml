@@ -28,6 +28,7 @@ findings = [
   "Scaffold remains a renamed wuji tree for scripts, patches and kernel_args; dts/ylp.dts and the shared SM8850 DTSI now carry YLP FDT facts.",
   "dts/ylp.dts was rewritten from docs/hardware/ylp-fdt.dtb (model honor,ylp, 12 GiB two-bank memory, 11 reserved regions from /reserved-memory); soc/sm8850/dts/sm8850.dtsi QUP block now matches YLP's qupv3_1/spi@a88000 instead of the wuji QUP4/SE19 layout.",
   "porting-record validation previously failed because the wuji record referenced docs/AI_FLASHING_GUIDE.md, absent from this repository; the record was rewritten as a planned YLP record.",
+  ".github/workflows/build-uefi.yml builds the YLP UEFI FD on ubuntu-latest from the YLP Mu-Silicium fork dfydck1214/uefi-ylp (Platforms/Honor/ylpPkg plus Resources/Configs/ylp.toml) and the private dfydck1214/UniXNU-honor-ylp-artifacts Binaries/ylp set; first run is pending.",
 ]
 completion = [
   "porting-record check passes in CI with every required area present and all declared components assigned.",
@@ -45,8 +46,8 @@ status = "planned"
 components = ["DarwinBoot"]
 paths = ["firmware/**", "package/**", "scripts/package.sh", "board.toml"]
 inputs = [
-  "UEFI boot chain for SM8850P canoe: no YLP UEFI repository exists; K1ym/uefi-ylp and other board UEFI trees are not assumed to match YLP.",
-  "Board firmware config names ylp (Platforms/Honor/ylpPkg/ylp.dsc) but no platform package is present.",
+  "UEFI boot chain for SM8850P canoe: K1ym/uefi-wuji is a working SM8850 Mu-Silicium reference; the YLP fork dfydck1214/uefi-ylp carries the Honor platform package but has not been built yet.",
+  "Board firmware config names ylp (Platforms/Honor/ylpPkg/ylp.dsc) and the package lives in the fork (Platforms/Honor/ylpPkg) plus Resources/Configs/ylp.toml.",
 ]
 configuration = [
   "[firmware] config = ylp, dsc = Platforms/Honor/ylpPkg/ylp.dsc, fd = Build/ylpPkg/{target}_CLANGPDB/FV/SILICIUM_UEFI.fd.",
@@ -65,6 +66,7 @@ findings = [
   "Stock DXE modules were extracted locally to tablet-info/firmware/uefi_modules (manifest with SHA-256); no firmware build has been attempted for YLP yet.",
   "Binaries/ylp is now reproducible: firmware/mu-silicium/make-binaries-ylp.py extracts the five modules referenced by Include/*.inc from uefi_a together with their DXE_DEPEX sections and writes INF files using the stock FFS GUIDs (ChipInfo 10E193DF-9966-44E7-B17C-59DD831E20FC, EnvDxeEnhanced 90A49AFD-422F-08AE-9611-E788D3804845, HWIODxeDriver AF9763A2-033B-4109-8E17-56A98D380C92, PlatformInfoDxeDriver B105211B-BBBD-4ADD-A3B0-D1CF4A52154C, SmemDxe F541D663-4A48-40AA-AABF-FF158CCAE34C); the blobs stay local and are not committed.",
   "RawFiles/SecParti.cfg was copied from Project-Silicium/Device-Binaries (pagani) as the generic Qualcomm partition config; the Panel_ylp_*.xml raw files are only referenced when USE_CUSTOM_DISPLAY_DRIVER == 1 (currently 0) and are not needed for the first build.",
+  "dfydck1214/uefi-ylp was forked from K1ym/uefi-wuji (branch wuji) and carries Platforms/Honor/ylpPkg, Resources/Configs/ylp.toml and the five stock DXE blobs in its private artifacts repository dfydck1214/UniXNU-honor-ylp-artifacts (Binaries/ylp); uefi-wuji upstream builds on SM8850 with FD_BASE 0xC6900000 / FD_SIZE 0x300000 and boot image header v4 gzip plus appended DTB.",
 ]
 completion = [
   "A YLP UEFI FD builds and boots to the UEFI menu and DarwinBoot handoff on hardware.",
@@ -73,7 +75,7 @@ limits = [
   "UEFI repository, platform package, DXEs and boot images are all pending.",
 ]
 next_action = [
-  "Obtain a Mu-Silicium checkout (uefi-sheng base plus Platforms/Honor/ylpPkg and Resources/Configs/ylp.toml) together with the local Binaries/ylp tree, run the first YLP UEFI FD build with FD_BASE 0xC6900000 and FD_SIZE 0x300000, then wire that build into .github/workflows/package.yml.",
+  "Run the build-uefi workflow (UniXNU ./unixnu build firmware -D ../device --uefi ../uefi with the uefi-ylp fork and Binaries/ylp from the private artifacts repo), fix the EDK2 build errors, then wire the resulting FD into bootimg and .github/workflows/package.yml.",
 ]
 
 [[area]]

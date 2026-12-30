@@ -1,0 +1,89 @@
+name: build-uefi
+
+# Builds the YLP-W00 UEFI firmware volume (the FD payload placed in the stock UEFI_FD region
+# 0xC6900000 + 0x300000) from the device-specific Mu-Silicium fork dfydck1214/uefi-ylp.
+#
+# The stock Qualcomm DXE blobs (Binaries/ylp) are not in any public repository: they come from
+# this tablet's own uefi_a/uefi_b partition and live in the private repository
+# dfydck1214/UniXNU-honor-ylp-artifacts, read with the ARTIFACTS_TOKEN secret.
+
+on:
+  workflow_dispatch:
+    inputs:
+      unixnu_rev:
+        description: "UniXNU revision"
+        type: string
+        default: "0ae5817064e64896e2bdb1b73ec5bbce6d7d68ff"
+      uefi_ref:
+        description: "uefi-ylp branch or commit"
+        type: string
+        default: "wuji"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-uefi-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  firmware:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: device
+
+      - uses: actions/checkout@v4
+        with:
+          repository: UniXNU/UniXNU
+          ref: ${{ inputs.unixnu_rev }}
+          path: UniXNU
+
+      - uses: actions/checkout@v4
+        with:
+          repository: dfydck1214/uefi-ylp
+          ref: ${{ inputs.uefi_ref }}
+          path: uefi
+
+      - uses: actions/checkout@v4
+        with:
+          repository: dfydck1214/UniXNU-honor-ylp-artifacts
+          token: ${{ secrets.ARTIFACTS_TOKEN }}
+          path: artifacts
+
+      - name: tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential uuid-dev acpica-tools nasm llvm lld clang python3
+          llvm_bin=$(dirname "$(ls /usr/lib/llvm-*/bin/clang | sort -V | tail -1)")
+          echo "LLVM bin: $llvm_bin"
+          for t in "$llvm_bin"/*; do
+            name=$(basename "$t")
+            if [ ! -e "/usr/local/bin/$name" ]; then ln -s "$t" "/usr/local/bin/$name"; fi
+          done
+          for t in clang lld-link llvm-lib llvm-rc; do command -v "$t" || { echo "missing tool: $t"; exit 1; }; done
+
+      - name: local-only vendor blobs
+        run: |
+          mkdir -p uefi/Binaries
+          cp -R artifacts/Binaries/ylp uefi/Binaries/ylp
+          ls -R uefi/Binaries/ylp | head -40
+
+      - name: YLP UEFI FD
+        working-directory: UniXNU
+        env:
+          UNIXNU_UEFI: ${{ github.workspace }}/uefi
+        run: ./unixnu build firmware -D ../device --uefi ../uefi
+
+      - name: upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: ylp-uefi-fd
+          retention-days: 7
+          if-no-files-found: error
+          path: |
+            uefi/Build/ylpPkg/*/FV/SILICIUM_UEFI.fd
+            UniXNU/out/ylp/**/logs/*.log
