@@ -1,7 +1,9 @@
 name: Build Ylp iPadOS 27 boot image (Linux host toolchain)
 
 # End-to-end bring-up image on a Linux runner (macOS hosted runners are queued).
-# kernel -> firmware (YLP UEFI FD) -> kernel-only payload -> bootimg.
+# toolchain job populates the actions cache first so a failing image job does not
+# throw away the 25-minute LLVM source build.
+# image job: kernel -> firmware (YLP UEFI FD) -> kernel-only payload -> bootimg.
 # The boot image goes to the PRIVATE artifacts repository as <90 MiB parts.
 
 on:
@@ -40,7 +42,38 @@ defaults:
     shell: bash
 
 jobs:
+  toolchain:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      UNIXNU_TOOLCHAIN: /home/runner/unixnu-toolchain
+    steps:
+      - name: Checkout upstream UniXNU (toolchain scripts)
+        run: |
+          set -euo pipefail
+          git init UniXNU
+          git -C UniXNU remote add origin https://github.com/UniXNU/UniXNU.git
+          git -C UniXNU fetch --depth=1 origin "${{ inputs.unixnu_rev }}"
+          git -C UniXNU checkout --detach FETCH_HEAD
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Restore Linux cross toolchain cache
+        uses: actions/cache@v4
+        with:
+          path: /home/runner/unixnu-toolchain
+          key: unixnu-linux-toolchain-v1-${{ hashFiles('UniXNU/scripts/linux/setup-toolchain.py', 'UniXNU/scripts/linux/llvm-xnu-builtin-type.patch') }}
+
+      - name: Install Linux cross toolchain
+        run: |
+          set -euo pipefail
+          sudo -E python3 UniXNU/scripts/linux/setup-toolchain.py "$UNIXNU_TOOLCHAIN" -j "$(nproc)"
+          df -h "$GITHUB_WORKSPACE"
+
   image:
+    needs: toolchain
     runs-on: ubuntu-latest
     timeout-minutes: 420
     env:
@@ -84,17 +117,18 @@ jobs:
         with:
           python-version: "3.13"
 
-      - name: Cache Linux cross toolchain
-        id: toolchain-cache
+      - name: Restore Linux cross toolchain cache
         uses: actions/cache@v4
         with:
           path: /home/runner/unixnu-toolchain
           key: unixnu-linux-toolchain-v1-${{ hashFiles('UniXNU/scripts/linux/setup-toolchain.py', 'UniXNU/scripts/linux/llvm-xnu-builtin-type.patch') }}
 
-      - name: Install Linux cross toolchain
+      - name: Install Linux cross toolchain if missing
         run: |
           set -euo pipefail
-          sudo -E python3 UniXNU/scripts/linux/setup-toolchain.py "$UNIXNU_TOOLCHAIN" -j "$(nproc)"
+          if [ ! -x "$UNIXNU_TOOLCHAIN/llvm/bin/clang" ] || [ ! -x "$UNIXNU_TOOLCHAIN/bin/lzfse" ]; then
+            sudo -E python3 UniXNU/scripts/linux/setup-toolchain.py "$UNIXNU_TOOLCHAIN" -j "$(nproc)"
+          fi
           df -h "$GITHUB_WORKSPACE"
 
       - name: Install EDK2 host tools and expose LLVM binaries
