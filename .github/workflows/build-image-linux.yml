@@ -263,7 +263,15 @@ jobs:
                (output/f'{mode}-command.json').write_text(json.dumps(args,indent=2)+'\n')
                with (output/f'{mode}-build.log').open('w') as log:
                    result = subprocess.run(args,cwd=root,env=env,stdout=log,stderr=subprocess.STDOUT)
-          @@ -165,8 +180,13 @@ def main():
+          @@ -152,4 +167,6 @@ def main():
+               require_link_phase(output / f'{mode}-obj/RELEASE_ARM64_BCM2837', options.lto,
+                                  result.returncode, build_log, output / f'{mode}-build.log')
+          -    stub_names = sorted(set(re.findall(r'^\s+"(_(?:native_[a-z0-9_]+|boot_log_[a-z0-9_]+|boot_cache_input_capture))"', build_log, re.M)))
+          +    # The RELEASE pgo profile pulls in the LLVM profile runtime from OSKext.cpo; the Linux
+          +    # toolchain libcc_kext.a has no profile runtime (0005 only drops pgo from DEVELOPMENT).
+          +    stub_names = sorted(set(re.findall(r'^\s+"(_(?:native_[a-z0-9_]+|boot_log_[a-z0-9_]+|boot_cache_input_capture|__llvm_profile_[a-z0-9_]+))"', build_log, re.M)))
+               if stub_names:
+          @@ -165,8 +182,13 @@ def main():
                objects = linked_objects(output / f'{mode}-obj/RELEASE_ARM64_BCM2837', options.lto)
                objects += list(map(str, archives + forced))
                names = set()
