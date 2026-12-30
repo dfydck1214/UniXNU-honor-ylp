@@ -1,0 +1,143 @@
+name: Build Ylp iPadOS 27 kernel (Linux host toolchain)
+
+# Fallback for the macOS runner shortage: build the same XNU kernel with
+# upstream UniXNU's glibc Linux cross toolchain (scripts/linux/setup-toolchain.py).
+# Only sanitized text logs are uploaded; no proprietary firmware lands in an artifact.
+
+on:
+  workflow_dispatch:
+    inputs:
+      unixnu_rev:
+        description: "Upstream UniXNU core commit SHA"
+        required: false
+        default: "0ae5817064e64896e2bdb1b73ec5bbce6d7d68ff"
+      defconfig:
+        description: "Defconfig name in configs/"
+        required: false
+        default: "ylp_ipados27_defconfig"
+      ipsw_url:
+        description: "Optional IPSW URL override (empty uses profiles/os/ipados-27.0.1-24A446)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ylp-ipados27-linux-${{ github.ref }}-${{ inputs.defconfig }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    env:
+      UNIXNU_DEVICE: ${{ github.workspace }}/device
+      UNIXNU_IPSW: ${{ inputs.ipsw_url }}
+      DEFCONFIG: ${{ inputs.defconfig }}
+      UNIXNU_TOOLCHAIN: /home/runner/unixnu-toolchain
+    steps:
+      - name: Checkout Ylp device repo
+        uses: actions/checkout@v4
+        with:
+          path: device
+
+      - name: Checkout upstream UniXNU
+        run: |
+          set -euo pipefail
+          git init UniXNU
+          git -C UniXNU remote add origin https://github.com/UniXNU/UniXNU.git
+          git -C UniXNU fetch --depth=1 origin "${{ inputs.unixnu_rev }}"
+          git -C UniXNU checkout --detach FETCH_HEAD
+          git -C UniXNU submodule update --init --depth=1
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Cache Linux cross toolchain
+        id: toolchain-cache
+        uses: actions/cache@v4
+        with:
+          path: /home/runner/unixnu-toolchain
+          key: unixnu-linux-toolchain-v1-${{ hashFiles('UniXNU/scripts/linux/setup-toolchain.py', 'UniXNU/scripts/linux/llvm-xnu-builtin-type.patch') }}
+
+      - name: Install Linux cross toolchain
+        run: |
+          set -euo pipefail
+          sudo -E python3 UniXNU/scripts/linux/setup-toolchain.py "$UNIXNU_TOOLCHAIN" -j "$(nproc)"
+          df -h "$GITHUB_WORKSPACE"
+
+      - name: Report host toolchain
+        run: |
+          set -euo pipefail
+          uname -a
+          python3 --version
+          git --version
+          clang --version | head -n 1
+          "$UNIXNU_TOOLCHAIN/llvm/bin/clang" --version | head -n 1
+          ls -la "$UNIXNU_TOOLCHAIN/llvm/bin/clang" "$UNIXNU_TOOLCHAIN/bin/lzfse" /usr/bin/xcrun
+          du -sh "$UNIXNU_TOOLCHAIN"
+
+      - name: Configure and inspect plan
+        working-directory: UniXNU
+        run: |
+          set -euo pipefail
+          ./unixnu defconfig "$DEFCONFIG" -D "$UNIXNU_DEVICE"
+          ./unixnu status --json -D "$UNIXNU_DEVICE" | tee ../status-ipados27-linux.json
+
+      - name: Build kernel (Linux host toolchain)
+        id: kernel
+        working-directory: UniXNU
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: ./unixnu build kernel -D "$UNIXNU_DEVICE"
+
+      - name: Collect sanitized text logs
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import os, re, shutil
+          from pathlib import Path
+          target = Path(os.environ['RUNNER_TEMP']) / 'linux-logs'
+          shutil.rmtree(target, ignore_errors=True)
+          target.mkdir(parents=True)
+          count = 0
+          root_p = Path('UniXNU/out')
+          if root_p.is_dir():
+              for path in sorted(root_p.rglob('*.log')):
+                  data = path.read_bytes()
+                  if b'\0' in data:
+                      continue
+                  text = data.decode('utf-8', 'replace')
+                  text = re.sub(r'https?://[^\s"\x27]*[?&](?:token|sig|signature|key|X-Amz-Signature)=[^\s"\x27]*', '***', text, flags=re.I)
+                  out_name = str(path.relative_to(root_p)).replace('/', '__')
+                  (target / out_name).write_text(text)
+                  count += 1
+          for pat in ('kernel.macho.json', 'kernel.failed.json', 'build-report.json'):
+              if root_p.is_dir():
+                  for p in root_p.rglob(pat):
+                      out_name = str(p.relative_to(root_p)).replace('/', '__')
+                      shutil.copy2(p, target / out_name)
+          if Path('status-ipados27-linux.json').is_file():
+              shutil.copy2('status-ipados27-linux.json', target / 'status-ipados27-linux.json')
+          print(f'{count} text logs staged')
+          PY
+
+      - name: Upload sanitized build logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ylp-ipados27-linux-logs-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/linux-logs/*
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Remove proprietary inputs
+        if: always()
+        run: |
+          rm -rf UniXNU/out/ipsw UniXNU/out/feeds device/.cache/firmware UniXNU/out/*/*/*/tree/.cache/firmware

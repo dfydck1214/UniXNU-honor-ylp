@@ -32,6 +32,7 @@ findings = [
   "board.toml [firmware].packages now omits {uefi}/Silicium-ACPI/Platforms/Honor (Silicium-ACPI only ships vendor Platforms directories); the FD build does not include YLP ACPI tables yet.",
   "First macOS build attempt (build-ipados27.yml run 52713562276, macos-26, steps=kernel) sat queued for 15 minutes and was cancelled by GitHub without being picked up by a runner; added .github/workflows/probe-macos.yml to test macos-15 and macos-latest availability for this account.",
   "Probe run 52716087335 (macos-15 and macos-latest) also stayed queued: GitHub annotated the cancelled kernel job 'The job was not acquired by Runner of type hosted even after multiple attempts' with a notice about macOS arm64 capacity constraints. The probe now also covers macos-15-intel and macos-13.",
+  "All macOS hosted labels (macos-26, macos-15, macos-latest, macos-15-intel, macos-13) stayed queued and were never picked up by a runner (probe run 52718499264), so .github/workflows/build-kernel-linux.yml was added: it runs the same UniXNU kernel step on ubuntu-latest with the upstream glibc Linux cross toolchain (scripts/linux/setup-toolchain.py, installed to /home/runner/unixnu-toolchain and cached with actions/cache).",
 ]
 completion = [
   "porting-record check passes in CI with every required area present and all declared components assigned.",
