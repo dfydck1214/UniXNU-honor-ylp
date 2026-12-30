@@ -58,7 +58,11 @@ procedure = [
 findings = [
   "Captured xbl_config, dtbo and vendor_boot from both slots on 2026-12-30 via the hnubl temporary root; hashes and sizes are recorded in docs/hardware/firmware.md.",
   "Both A/B slots hold identical xbl_config (1,048,576 B, sha256 9940fdae), dtbo (8,388,608 B, sha256 b31649c9) and vendor_boot (100,663,296 B, sha256 e66cfa7c) images.",
-  "No firmware build has been attempted for YLP; wuji UEFI geometry is not verified on this tablet.",
+  "xbl_a/b (6,291,456 B, sha256 3b391729) and uefi_a/b (5,242,880 B, sha256 c3920bdd) were captured too; A/B slots are identical.",
+  "uefi_a is an ELF64 container holding one firmware volume (FV 0x1000, length 0x2aa000) with 209 FFS files and 113 PE32 DXE modules, including DxeCore and the QcomPkg drivers required by ylpPkg.",
+  "FD geometry from the xbl_config memory map: kUEFI_FD 0xC6800000 + 0x400000, so the 3 MiB image uses base 0xC6900000, size 0x300000; kUEFI_Stack 0xC6E0D000 matches ylpPkg PcdCPUCoresStackBase.",
+  "ylpPkg was renamed to the Honor identity (PLATFORM_NAME ylp, Build/ylpPkg, SMBIOS HONOR / MagicPad 3 Pro 13.3 / YLP / YLP-W00, SimpleFb 3200x2136, Binaries/ylp references).",
+  "Stock DXE modules were extracted locally to tablet-info/firmware/uefi_modules (manifest with SHA-256); no firmware build has been attempted for YLP yet.",
 ]
 completion = [
   "A YLP UEFI FD builds and boots to the UEFI menu and DarwinBoot handoff on hardware.",
@@ -67,7 +71,7 @@ limits = [
   "UEFI repository, platform package, DXEs and boot images are all pending.",
 ]
 next_action = [
-  "Parse the captured xbl_config/dtbo/vendor_boot to derive the FD load geometry, then create the YLP UEFI platform package and wire it into .github/workflows/package.yml.",
+  "Prepare the Binaries/ylp .inf/.depex set for the stock DXE modules extracted from uefi_a, then run the first UEFI FD build against a Mu-Silicium checkout and wire it into package.yml.",
 ]
 
 [[area]]
