@@ -98,6 +98,44 @@ jobs:
           git -C UniXNU checkout --detach FETCH_HEAD
           git -C UniXNU submodule update --init --depth=1
 
+      - name: Patch Linux kernel environment for arm64e iPadOS 27 profiles
+        run: |
+          set -euo pipefail
+          git -C UniXNU apply - <<'PATCH'
+          --- a/scripts/unixnu/kernel.py
+          +++ b/scripts/unixnu/kernel.py
+          @@ -112,13 +112,26 @@
+                   if not path.exists():
+                       raise Error(f'{path} missing; run "sudo scripts/linux/setup-toolchain.py {toolchain}"')
+               fakeroot = ctx.tree / '.cache/fakeroot'
+          +    # Profile-aware Linux target: the arch/os profiles pick arm64 vs arm64e and the deployment
+          +    # version (the iPadOS 27 profile is arm64e; the upstream helper assumed plain arm64 iOS 17).
+          +    profile_os = ctx.board.get('os', {})
+          +    profile_arch = profile_os.get('arch', 'arm64')
+          +    ios_version = profile_os.get('ios_version', '17.0')
+          +    extra_flags = '-mllvm -disable-atexit-based-global-dtor-lowering'
+          +    if profile_arch == 'arm64e':
+          +        # What Apple clang predefines for arm64e: sched_clutch.c requires the CAS
+          +        # implementation of os_atomic_rmw_loop (OS_ATOMIC_USE_LLSC == 0) and ptrauth
+          +        # code needs the function-pointer type discrimination flag.
+          +        extra_flags = ('-fptrauth-function-pointer-type-discrimination ' + extra_flags +
+          +                       ' -D__ARM_ARCH_8_2__=1 -D__ARM_ARCH_8_3__=1 -D__ARM_ARCH_8_4__=1 -D__ARM_ARCH_8_5__=1')
+               return {'PATH': os.pathsep.join([str(clt / 'bin'), str(toolchain / 'bin'), os.environ.get('PATH', '')]),
+                       'LC_ALL': 'C', 'CLT_PREFIX': str(clt), 'XCTOOLCHAIN_PREFIX': str(xctoolchain),
+                       'XNU_TOOLCHAIN_BIN': f'{clt / "bin"} {xctoolchain / "bin"}',
+          -            'UNIXNU_SDKROOT': str(fakeroot), 'UNIXNU_SDK_VERSION': '17.0',
+          +            'UNIXNU_SDKROOT': str(fakeroot), 'UNIXNU_SDK_VERSION': ios_version,
+                       'UNIXNU_PLATFORM_PATH': str(fakeroot / 'Platforms/iPhoneOS.platform'),
+          -            'CROSS_CLANG': str(toolchain / 'llvm/bin/clang'), 'DARWIN_TRIPLE': 'arm64-apple-ios17.0',
+          -            'CROSS_EXTRA_FLAGS': '-mllvm -disable-atexit-based-global-dtor-lowering',
+          +            'CROSS_CLANG': str(toolchain / 'llvm/bin/clang'),
+          +            'DARWIN_TRIPLE': f'{profile_arch}-apple-ios{ios_version}',
+          +            'CROSS_EXTRA_FLAGS': extra_flags,
+                       'CCC_OVERRIDE_OPTIONS': '# +-Wno-missing-designated-field-initializers +-Wno-unused-but-set-global'}
+
+
+          PATCH
+
       - name: Checkout YLP UEFI platform (dfydck1214/uefi-ylp)
         uses: actions/checkout@v4
         with:
