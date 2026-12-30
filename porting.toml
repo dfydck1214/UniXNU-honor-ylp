@@ -28,7 +28,8 @@ findings = [
   "Scaffold remains a renamed wuji tree for scripts, patches and kernel_args; dts/ylp.dts and the shared SM8850 DTSI now carry YLP FDT facts.",
   "dts/ylp.dts was rewritten from docs/hardware/ylp-fdt.dtb (model honor,ylp, 12 GiB two-bank memory, 11 reserved regions from /reserved-memory); soc/sm8850/dts/sm8850.dtsi QUP block now matches YLP's qupv3_1/spi@a88000 instead of the wuji QUP4/SE19 layout.",
   "porting-record validation previously failed because the wuji record referenced docs/AI_FLASHING_GUIDE.md, absent from this repository; the record was rewritten as a planned YLP record.",
-  ".github/workflows/build-uefi.yml builds the YLP UEFI FD on ubuntu-latest from the YLP Mu-Silicium fork dfydck1214/uefi-ylp (Platforms/Honor/ylpPkg plus Resources/Configs/ylp.toml) and the private dfydck1214/UniXNU-honor-ylp-artifacts Binaries/ylp set; first run is pending.",
+  ".github/workflows/build-uefi.yml builds the YLP UEFI FD on ubuntu-latest from the YLP Mu-Silicium fork dfydck1214/uefi-ylp (Platforms/Honor/ylpPkg plus Resources/Configs/ylp.toml) and the private dfydck1214/UniXNU-honor-ylp-artifacts Binaries/ylp set; first run 52711658287 failed in EDK2 error 000E because PACKAGES_PATH listed Silicium-ACPI/Platforms/Honor.",
+  "board.toml [firmware].packages now omits {uefi}/Silicium-ACPI/Platforms/Honor (Silicium-ACPI only ships vendor Platforms directories); the FD build does not include YLP ACPI tables yet.",
 ]
 completion = [
   "porting-record check passes in CI with every required area present and all declared components assigned.",
@@ -67,6 +68,7 @@ findings = [
   "Binaries/ylp is now reproducible: firmware/mu-silicium/make-binaries-ylp.py extracts the five modules referenced by Include/*.inc from uefi_a together with their DXE_DEPEX sections and writes INF files using the stock FFS GUIDs (ChipInfo 10E193DF-9966-44E7-B17C-59DD831E20FC, EnvDxeEnhanced 90A49AFD-422F-08AE-9611-E788D3804845, HWIODxeDriver AF9763A2-033B-4109-8E17-56A98D380C92, PlatformInfoDxeDriver B105211B-BBBD-4ADD-A3B0-D1CF4A52154C, SmemDxe F541D663-4A48-40AA-AABF-FF158CCAE34C); the blobs stay local and are not committed.",
   "RawFiles/SecParti.cfg was copied from Project-Silicium/Device-Binaries (pagani) as the generic Qualcomm partition config; the Panel_ylp_*.xml raw files are only referenced when USE_CUSTOM_DISPLAY_DRIVER == 1 (currently 0) and are not needed for the first build.",
   "dfydck1214/uefi-ylp was forked from K1ym/uefi-wuji (branch wuji) and carries Platforms/Honor/ylpPkg, Resources/Configs/ylp.toml and the five stock DXE blobs in its private artifacts repository dfydck1214/UniXNU-honor-ylp-artifacts (Binaries/ylp); uefi-wuji upstream builds on SM8850 with FD_BASE 0xC6900000 / FD_SIZE 0x300000 and boot image header v4 gzip plus appended DTB.",
+  "First firmware build (build-uefi run 52711658287, commit 5304655) cloned UniXNU, uefi-ylp and mu_basecore, installed the stock blobs, then EDK2 failed with error 000E on the missing PACKAGES_PATH entry Silicium-ACPI/Platforms/Honor; the other package paths (uefi, Platforms/Honor, Silicon/Qualcomm, Silicon/Silicium, Silicium-ACPI/Silicon/Qualcomm) all exist.",
 ]
 completion = [
   "A YLP UEFI FD builds and boots to the UEFI menu and DarwinBoot handoff on hardware.",
@@ -153,6 +155,7 @@ procedure = [
 findings = [
   "UFS @1d84000 regs, IRQ 265 and iommu stream 0x60 were re-checked against the YLP FDT and are unchanged; the ufs node stays disabled in dts.",
   "YLP userdata geometry 6057984..124466639 (4 KiB LBA) differs from wuji (5661992..61390842); wuji UFS patch scripts cannot be used unchanged.",
+  "board.toml [firmware].packages no longer lists the non-existent Silicium-ACPI/Platforms/Honor path so the EDK2 build can resolve PACKAGES_PATH; this does not touch the userdata LBA range.",
 ]
 completion = [
   "VerifiedRoot and APFS data container mount from the YLP UFS on hardware.",
@@ -345,7 +348,8 @@ procedure = [
   "Once a YLP UEFI repository exists, fill the workflow checkout and artifact paths, then run package workflow_dispatch.",
 ]
 findings = [
-  "Package workflow cannot run for YLP yet: no UEFI checkout and template placeholders remain.",
+  "Package workflow cannot run for YLP yet: no UEFI checkout in package.yml and template placeholders remain.",
+  "board.toml [firmware].packages dropped {uefi}/Silicium-ACPI/Platforms/Honor after EDK2 error 000E; the new build-uefi workflow is not the package workflow yet.",
 ]
 completion = [
   "GitHub Actions produces boot.img, payload.img and kernel.macho for YLP.",
