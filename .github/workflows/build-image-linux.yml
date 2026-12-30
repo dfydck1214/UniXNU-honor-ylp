@@ -115,7 +115,11 @@ jobs:
                  "    gfx = iohid_inc / 'IOKit/graphics'\n"
                  "    if gfx.is_symlink() or gfx.exists():\n"
                  "        gfx.unlink()\n"
-                 "    gfx.symlink_to((Path(os.environ['YLP_IOGRAPHICS_DIR']) / 'IOGraphicsFamily/IOKit/graphics').resolve())\n")
+                 "    gfx.symlink_to((Path(os.environ['YLP_IOGRAPHICS_DIR']) / 'IOGraphicsFamily/IOKit/graphics').resolve())\n"
+                 "hev = iohid_inc / 'IOKit/hidevent'\n"
+                 "if hev.is_symlink() or hev.exists():\n"
+                 "    hev.unlink()\n"
+                 "hev.symlink_to((iohid_repo / 'IOHIDFamily').resolve())\n")
           assert s.count(anchor) == 1, s.count(anchor)
           s = s.replace(anchor, add + anchor, 1)
           iig_block = r"""
