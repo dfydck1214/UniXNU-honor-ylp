@@ -37,6 +37,7 @@ findings = [
   "Linux kernel run 52719909925 failed in the libdispatch bootstrap build: ucred.h rejects the fourth __ptrauth argument \"authenticates-null-values\" (Apple clang/Xcode 26 feature, not in the pinned Linux clang 58c46bae). patches/xnu-12377/series now enables 0002-linux-ptrauth-null-workaround.patch and 0005-linux-no-pgo-validation.patch, both Linux-validation-only (null pointers are not authenticated, pgo dropped; 0004 stays out).",
   ".github/workflows/build-image-linux.yml is split into a toolchain job (installs the cross toolchain and saves the actions cache on success) and an image job (needs: toolchain; kernel, firmware, kernel-only payload, bootimg, publishes boot image parts under 80 MiB to the private artifacts repo); the image job also installs acpica-tools, nasm, llvm, lld and clang for the bootimg step (llvm-objcopy, llvm-nm, fdtput, mformat).",
   "Image job now always runs scripts/linux/setup-toolchain.py (idempotent: the cache-restored prefix skips LLVM/cctools builds but re-installs apt dependencies and the /usr/bin xcrun/plutil/codesign shims the kernel step checks) and installs llvm, llvm-dev, clang, lld, acpica-tools, nasm, symlinking the LLVM bin directory into /usr/local/bin; the job no longer uses setup-python so the system python3 runs both unixnu and EDK2 BaseTools.",
+  "Linux image run 52731340972 reached the kernel step: 0002 applied but 0005-linux-no-pgo-validation.patch failed with 'patch failed: config/MASTER.arm64.bcm2837:26' because the pinned upstream bcm2837-machine-config.patch generates a compact FILESYS_BASE line and BSD_DEV at line 29, not the Apple MASTER context 0005 was cut from; the hunk was regenerated against the generated file and verified with git apply --check.",
 ]
 completion = [
   "porting-record check passes in CI with every required area present and all declared components assigned.",
@@ -140,6 +141,7 @@ procedure = [
 findings = [
   "YLP reserved-memory layout (11 carveouts, incl. gunyah_hyp 0xe00000, smem 0x200000, qdss reusable, splash 0xfc800000+0x2b00000, lcp_dare 0x6000000) and the two-bank 2 GiB + 10 GiB split are now written into dts/ylp.dts; bootconfig confirms 12 GiB DRAM.",
   "patches/xnu-12377/series now also lists 0002-linux-ptrauth-null-workaround.patch and 0005-linux-no-pgo-validation.patch (Linux-validation-only workarounds for the pinned Linux clang); no memory map values changed by this edit.",
+  "0005-linux-no-pgo-validation.patch hunk context was corrected for the generated config/MASTER.arm64.bcm2837 (BSD_DEV pgo removal at line 29); no memory map change.",
 ]
 completion = [
   "Kernel boots on YLP with SMMU mappings covering the chosen memory window and all reserved regions excluded.",
@@ -256,6 +258,7 @@ procedure = [
 findings = [
   "wuji GPU addon patches are tied to wuji firmware files and GPU revision and are not yet validated for YLP.",
   "patches/xnu-12377/series now also lists 0002-linux-ptrauth-null-workaround.patch and 0005-linux-no-pgo-validation.patch (Linux-validation-only workarounds); no GPU patch content changed by this edit.",
+  "0005-linux-no-pgo-validation.patch hunk context was corrected for the generated config/MASTER.arm64.bcm2837; no GPU change.",
 ]
 completion = [
   "GPU rendering works under iPadOS/macOS on YLP.",
