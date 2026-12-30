@@ -98,7 +98,7 @@ jobs:
           path: iographics
           fetch-depth: 1
 
-      - name: Patch YLP display archive script for a Linux LLVM lookup and IOGraphics header
+      - name: Patch YLP display archive script for Linux LLVM, IOGraphics and DriverKit headers
         run: |
           set -euo pipefail
           python3 - <<'PY'
@@ -118,19 +118,56 @@ jobs:
                  "    gfx.symlink_to((Path(os.environ['YLP_IOGRAPHICS_DIR']) / 'IOGraphicsFamily/IOKit/graphics').resolve())\n")
           assert s.count(anchor) == 1, s.count(anchor)
           s = s.replace(anchor, add + anchor, 1)
-          stub = ("import re as _re\n"
-                  "_ddk = _re.compile(r'#\\s*include\\s*<((?:HIDDriverKit|DriverKit)/[^>]+)>')\n"
-                  "for _root in (iohid_repo / 'IOHIDFamily', iohid_repo / 'IOHIDSystem/IOKit/hidsystem'):\n"
-                  "    for _h in sorted(_root.rglob('*.h')):\n"
-                  "        for _m in _ddk.finditer(_h.read_text(errors='ignore')):\n"
-                  "            _dst = iohid_inc / _m.group(1)\n"
-                  "            if not _dst.exists():\n"
-                  "                _dst.parent.mkdir(parents=True, exist_ok=True)\n"
-                  "                _dst.write_text('/* Linux validation stub: KERNEL-mode DriverKit headers declare no classes. */\\n')\n"
-                  "                print('stub DriverKit header', _m.group(1))\n")
-          s = s.replace(anchor + "\n", anchor + "\n" + stub, 1)
+          iig_block = r"""
+          # Generates the DriverKit headers the public IOHIDFamily headers include (the
+          # Linux validation host has no DriverKit SDK): xnu iokit/DriverKit/*.iig go
+          # through the same iig tool the Xcode DriverKit build uses.
+          import shutil as _shutil
+          _iig_tool = Path(os.environ.get('UNIXNU_TOOLCHAIN', '/opt/unixnu-linux')) / 'XcodeDefault.xctoolchain/usr/bin/iig'
+          if not _iig_tool.is_file():
+              raise SystemExit(f'unixnu iig not found: {_iig_tool}')
+          _xnu_work = (ROOT / '.cache/xnu-work').resolve()
+          _dk_src = _xnu_work / 'iokit/DriverKit'
+          if not _dk_src.is_dir():
+              raise SystemExit(f'xnu DriverKit sources missing: {_dk_src}')
+          def _iig_generate(inp, out):
+              out.parent.mkdir(parents=True, exist_ok=True)
+              res = subprocess.run([str(_iig_tool), '--def', str(inp), '--header', str(out),
+                                    '--impl', str(out.with_name(out.stem + '.iig.cpp')),
+                                    '--edits', str(out.with_name(out.stem + '.edits')),
+                                    '--framework-name', out.parent.name, '--',
+                                    '-I', str(iohid_inc), '-I', str(mac_kern_hdrs), '-I', str(mac_sdk / 'usr/include'),
+                                    '-I', str(_xnu_work / 'iokit'), '-I', str(_xnu_work / 'osfmk'),
+                                    '-I', str(_xnu_work / 'bsd'), '-I', str(_xnu_work / 'libkern'),
+                                    '-I', str(_xnu_work / 'EXTERNAL_HEADERS'),
+                                    '-x', 'c++', '-std=gnu++2b', '-fblocks', '-D__IIG=1',
+                                    '-DDRIVERKIT_PRIVATE=1', '-DPRIVATE_WIFI_ONLY=1', '-DXNU_PLATFORM_MacOSX=1'],
+                                   capture_output=True, text=True)
+              if res.returncode or not out.is_file():
+                  print(res.stdout[-4000:])
+                  print(res.stderr[-4000:])
+                  raise SystemExit(f'iig failed for {inp}')
+              print('iig header', out.relative_to(iohid_inc), out.stat().st_size)
+          _dk_inc = iohid_inc / 'DriverKit'
+          _dk_inc.mkdir(parents=True, exist_ok=True)
+          for _f in sorted(_dk_src.rglob('*')):
+              if _f.is_file() and _f.suffix in ('.h', '.hpp'):
+                  _d = _dk_inc / _f.relative_to(_dk_src)
+                  _d.parent.mkdir(parents=True, exist_ok=True)
+                  _shutil.copyfile(_f, _d)
+          for _iig in sorted(_dk_src.glob('*.iig')):
+              _iig_generate(_iig, _dk_inc / (_iig.stem + '.h'))
+          _hid_inc = iohid_inc / 'HIDDriverKit'
+          _hid_inc.mkdir(parents=True, exist_ok=True)
+          for _f in sorted((iohid_repo / 'IOHIDFamily').glob('*.h')):
+              if not (_hid_inc / _f.name).exists():
+                  _shutil.copyfile(_f, _hid_inc / _f.name)
+          for _iig in sorted((iohid_repo / 'HIDDriverKit').glob('*.iig')):
+              _iig_generate(_iig, _hid_inc / (_iig.stem + '.h'))
+          """
+          s = s.replace(anchor + "\n", anchor + "\n" + iig_block, 1)
           p.write_text(s)
-          print('patched build-gop-legacy-display-27.py LLVM lookup, IOGraphics header and DriverKit header stubs')
+          print('patched build-gop-legacy-display-27.py LLVM lookup, IOGraphics header and iig DriverKit headers')
           PY
 
       - name: Checkout upstream UniXNU
