@@ -165,7 +165,9 @@ jobs:
           for _iig in sorted((iohid_repo / 'HIDDriverKit').glob('*.iig')):
               _iig_generate(_iig, _hid_inc / (_iig.stem + '.h'))
           """
-          s = s.replace(anchor + "\n", anchor + "\n" + iig_block, 1)
+          kern_anchor = "mac_kern_hdrs = mac_sdk / 'System/Library/Frameworks/Kernel.framework/Versions/A/Headers'"
+          assert s.count(kern_anchor) == 1, s.count(kern_anchor)
+          s = s.replace(kern_anchor + "\n", kern_anchor + "\n" + iig_block, 1)
           p.write_text(s)
           print('patched build-gop-legacy-display-27.py LLVM lookup, IOGraphics header and iig DriverKit headers')
           PY
