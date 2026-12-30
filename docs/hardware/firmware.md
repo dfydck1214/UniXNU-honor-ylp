@@ -19,6 +19,7 @@ content for every captured partition.
 | `vendor_boot_a` / `vendor_boot_b` | `/dev/block/sde39` / `sde80` | 100,663,296 | `e66cfa7cc18b60228edb31350d42624742347ab3adf360f0ebfcdd8f08909218` | yes |
 | `xbl_a` / `xbl_b` | `/dev/block/sdb1` / `sdc1` | 6,291,456 | `3b391729398b676b6032f3c41105145a50ffacbe51f37088a508fdffa93b2ef5` | yes |
 | `uefi_a` / `uefi_b` | `/dev/block/sde16` / `sde57` | 5,242,880 | `c3920bddfe79fae1b73c9a412c1f575f4bcd180fecc38307697470308535ae7c` | yes |
+| `boot_a` / `boot_b` | `/dev/block/sde27` / `sde68` | 100,663,296 | `b4cd5d423caef2f2ef811c09711be9a0549c36e3d93b815721a62445e78f4746` | yes |
 
 Other relevant block sizes observed at the same time: `abl_a`/`abl_b` 4,194,304 bytes.
 

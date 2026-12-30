@@ -85,6 +85,7 @@ findings = [
   "Second failure (run 52712120613) was GenSec ERROR 0001 writing the FFS object for EnvDxeEnhanced: the generated INF used BASE_NAME = \"EnvDxeEnhanced\" with quotes, so EDK2 kept the quotes in the FFS directory name. The INF template in firmware/mu-silicium/make-binaries-ylp.py now writes unquoted BASE_NAME like the stock Device-Binaries INFs, and the artifacts repo was refreshed to commit e67b65a7.",
   "Third run 52712836092 succeeded: artifact ylp-uefi-fd contains Build/ylpPkg/DEBUG_CLANGPDB/FV/SILICIUM_UEFI.fd at 3,145,728 bytes (0x300000) with FVMAIN [99%Full] 3,620,864 used 3,619,096 and FVMAIN_COMPACT [21%Full] 3,145,728 used 690,584. The FD fits exactly FD_BASE 0xC6900000 / FD_SIZE 0x300000; see docs/hardware/uefi-build.md.",
   "board.toml [os_overrides.\"ipados-27.0.1-24A446\"] removes payload.skip_setup_tool and payload.runtime for the bring-up image, so bootimg packs SILICIUM_UEFI.fd with the compiled dts/ylp.dts device tree (append_dtb) and the kernel-only 176 MiB payload.img as ramdisk; 8 GiB owned_memory_size stays as in the wuji baseline for now.",
+  "boot_a and boot_b were captured on 2026-12-30 (sde27/sde68, 100,663,296 bytes each, identical sha256 b4cd5d423caef2f2ef811c09711be9a0549c36e3d93b815721a62445e78f4746); the stock image is an Android boot header v4 (kernel 41,441,792 bytes, no ramdisk, empty cmdline) and is kept locally as the fastboot restore baseline.",
 ]
 completion = [
   "A YLP UEFI FD builds and boots to the UEFI menu and DarwinBoot handoff on hardware.",
