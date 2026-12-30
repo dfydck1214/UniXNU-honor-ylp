@@ -1,0 +1,141 @@
+name: Build Ylp GPU Addon (Turnip A840 + AdrenoMetal)
+
+on:
+  workflow_dispatch:
+    inputs:
+      unixnu_rev:
+        description: 'UniXNU core commit SHA'
+        required: false
+        default: '0ae5817064e64896e2bdb1b73ec5bbce6d7d68ff'
+      target:
+        description: 'Apple target (ios27 = iPadOS 27.0.1 24A446, ios = iPadOS 17.7.11 21H461)'
+        required: false
+        default: 'ios27'
+        type: choice
+        options:
+          - ios
+          - ios27
+      publish:
+        description: 'Include NativeAdrenoMetal.publish flag in gpu-addon'
+        required: false
+        default: true
+        type: boolean
+      publish_private_tag:
+        description: 'Publish zip to PRIVATE K1ym/UniXNU-ylp-artifacts release tag (no public binary artifact)'
+        required: false
+        default: ''
+        type: string
+
+jobs:
+  build-gpu-addon:
+    runs-on: macos-26
+    timeout-minutes: 90
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: '1'
+      HOMEBREW_NO_INSTALL_CLEANUP: '1'
+      PRIV_REPO: 'K1ym/UniXNU-ylp-artifacts'
+    steps:
+      - name: Checkout UniXNU-ylp (patches & scripts)
+        uses: actions/checkout@v4
+        with:
+          path: ylp
+
+      - name: Install macOS build tools (glslang, shaderc, spirv-tools, bison, llvm, ninja)
+        shell: bash
+        run: |
+          set -euo pipefail
+          brew install glslang shaderc spirv-tools bison llvm ninja
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-path
+          /opt/homebrew/opt/llvm/bin/llvm-as --version
+          /opt/homebrew/opt/bison/bin/bison --version
+          glslangValidator --version
+          glslc --version
+          spirv-val --version
+
+      - name: Build Ylp GPU Addon (45 Mesa + 3 AdrenoMetal patches + outliner fix)
+        shell: bash
+        run: |
+          set -euo pipefail
+          pub_args=()
+          if [ "${{ inputs.publish }}" != "true" ]; then
+            pub_args+=(--no-publish)
+          fi
+          bash ylp/scripts/build-ylp-gpu-addon-devin.sh \
+            --unixnu-dir "$PWD/UniXNU" \
+            --ylp-dir "$PWD/ylp" \
+            --unixnu-rev "${{ inputs.unixnu_rev }}" \
+            --target "${{ inputs.target }}" \
+            ${pub_args[@]+"${pub_args[@]}"}
+
+      - name: Publish zip to PRIVATE K1ym/UniXNU-ylp-artifacts release
+        if: inputs.publish_private_tag != ''
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.ARTIFACTS_TOKEN }}
+          TAG: ${{ inputs.publish_private_tag }}
+          TARGET: ${{ inputs.target }}
+        run: |
+          set -euo pipefail
+          test -n "${GH_TOKEN}" || { echo "ERROR: secrets.ARTIFACTS_TOKEN is empty" >&2; exit 1; }
+          is_private="$(gh api "repos/${PRIV_REPO}" --jq '.private')"
+          if [ "$is_private" != "true" ]; then
+            echo "ERROR: ${PRIV_REPO} is NOT private (private=$is_private); refusing to publish binaries" >&2
+            exit 1
+          fi
+          out_dir="$PWD/ylp/.cache/gpu-addon-${TARGET}"
+          zip_name="ylp-gpu-addon-${TARGET}-${TAG}.zip"
+          stage_dir="$PWD/priv-stage"
+          rm -rf "$stage_dir" && mkdir -p "$stage_dir"
+          for f in ylp-gpu-addon.bin cdhashes.txt SHA256SUMS trust.json build-report.json; do
+            if [ -f "$out_dir/$f" ]; then
+              cp "$out_dir/$f" "$stage_dir/$f"
+            elif [ "$f" = "build-report.json" ]; then
+              echo '{"note":"build-report.json not generated"}' > "$stage_dir/$f"
+            else
+              echo "ERROR: missing required addon output: $out_dir/$f" >&2
+              exit 1
+            fi
+          done
+          (cd "$stage_dir" && zip -q -9 "$PWD/../${zip_name}" ylp-gpu-addon.bin cdhashes.txt SHA256SUMS trust.json build-report.json)
+          ls -lh "$PWD/${zip_name}"
+          if gh release view "$TAG" --repo "$PRIV_REPO" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$PWD/${zip_name}" --repo "$PRIV_REPO" --clobber
+          else
+            gh release create "$TAG" "$PWD/${zip_name}" \
+              --repo "$PRIV_REPO" \
+              --title "Ylp GPU Addon ${TARGET} (${TAG})" \
+              --notes "Automated private build from ${GITHUB_REPOSITORY}@${GITHUB_SHA} (UniXNU ${{ inputs.unixnu_rev }})"
+          fi
+          rm -rf "$stage_dir" "$PWD/${zip_name}"
+          echo "PASS: published ${zip_name} to PRIVATE ${PRIV_REPO} release ${TAG}"
+
+      - name: Upload sanitized text metadata (when publish_private_tag is set)
+        if: inputs.publish_private_tag != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: ylp-gpu-addon-meta-${{ inputs.target }}-${{ inputs.publish_private_tag }}
+          path: |
+            ylp/.cache/gpu-addon-${{ inputs.target }}/cdhashes.txt
+            ylp/.cache/gpu-addon-${{ inputs.target }}/SHA256SUMS
+            ylp/.cache/gpu-addon-${{ inputs.target }}/build-report.json
+          if-no-files-found: warn
+
+      - name: Upload Ylp GPU Addon Artifact (only when publish_private_tag is empty)
+        if: inputs.publish_private_tag == ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: ylp-gpu-addon-${{ inputs.target }}
+          path: |
+            ylp/.cache/gpu-addon-${{ inputs.target }}/ylp-gpu-addon.bin
+            ylp/.cache/gpu-addon-${{ inputs.target }}/cdhashes.txt
+            ylp/.cache/gpu-addon-${{ inputs.target }}/SHA256SUMS
+            ylp/.cache/gpu-addon-${{ inputs.target }}/trust.json
+            ylp/.cache/gpu-addon-${{ inputs.target }}/build-report.json
+          if-no-files-found: error
+
+      - name: Clean up built binaries
+        if: always()
+        shell: bash
+        run: |
+          rm -rf ylp/.cache/gpu-addon-* UniXNU/build priv-stage ylp-gpu-addon-*.zip

@@ -1,0 +1,341 @@
+name: Build Ylp iPadOS 27.0.1 (24A446, arm64e)
+
+# 1:1 aligned with upstream UniXNU/.github/workflows/macos.yml (macos-26 + Xcode 26.6).
+# Only sanitized text logs and non-proprietary manifests are uploaded as artifacts.
+
+on:
+  workflow_dispatch:
+    inputs:
+      unixnu_rev:
+        description: "Upstream UniXNU core commit SHA"
+        required: false
+        default: "0ae5817064e64896e2bdb1b73ec5bbce6d7d68ff"
+      xcode:
+        description: "Xcode version on macos-26 (/Applications/Xcode_<version>.app)"
+        required: false
+        default: "26.6"
+      defconfig:
+        description: "Defconfig name in configs/"
+        required: false
+        default: "ylp_ipados27_defconfig"
+      steps:
+        description: "Steps to build"
+        type: choice
+        options:
+          - kernel
+          - kernel userdata
+          - kernel payload
+          - kernel userdata payload
+        default: kernel
+      ipsw_url:
+        description: "Optional IPSW URL override (empty uses profiles/os/ipados-27.0.1-24A446)"
+        required: false
+        default: ""
+      skip_setup:
+        description: "Mark Setup as done in the Data seed (payload step)"
+        type: boolean
+        default: false
+      publish_private_tag:
+        description: "Optional tag to publish kernel.macho to PRIVATE K1ym/UniXNU-ylp-artifacts Release (empty = logs only)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ylp-ipados27-${{ github.ref }}-${{ inputs.defconfig }}-${{ inputs.steps }}
+  cancel-in-progress: false
+
+env:
+  HOMEBREW_NO_AUTO_UPDATE: "1"
+  HOMEBREW_NO_INSTALL_CLEANUP: "1"
+  HOMEBREW_NO_ENV_HINTS: "1"
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 360
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_${{ inputs.xcode }}.app/Contents/Developer
+      UNIXNU_DEVICE: ${{ github.workspace }}/device
+      UNIXNU_IPSW: ${{ inputs.ipsw_url }}
+      DEFCONFIG: ${{ inputs.defconfig }}
+      STEPS: ${{ inputs.steps }}
+    steps:
+      - name: Checkout UniXNU-ylp (device repo)
+        uses: actions/checkout@v4
+        with:
+          path: device
+
+      - name: Checkout upstream UniXNU (0ae5817)
+        run: |
+          set -euo pipefail
+          git init UniXNU
+          git -C UniXNU remote add origin https://github.com/UniXNU/UniXNU.git
+          git -C UniXNU fetch --depth=1 origin "${{ inputs.unixnu_rev }}"
+          git -C UniXNU checkout --detach FETCH_HEAD
+          git -C UniXNU submodule update --init --depth=1
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install host tools (matching upstream UniXNU macos.yml)
+        run: |
+          set -euo pipefail
+          brew install llvm lld mtools dtc
+          if ! command -v unifdef >/dev/null; then
+            brew install unifdef
+            echo "$(brew --prefix unifdef)/bin" >> "$GITHUB_PATH"
+          fi
+          if [[ "$STEPS" == *userdata* ]]; then
+            brew install blacktop/tap/ipsw
+          fi
+
+      - name: Report runner toolchain
+        run: |
+          set -euo pipefail
+          sw_vers
+          uname -m
+          [ -d "$DEVELOPER_DIR" ] || { echo "::error::Xcode not found at $DEVELOPER_DIR"; exit 1; }
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+          xcrun --sdk iphoneos --find mig
+          clang --version | head -n 1
+          "$(brew --prefix llvm)/bin/clang" --version | head -n 1
+          python3 --version
+          missing=0
+          for tool in git make clang cmake ninja unifdef ld.lld mformat mcopy dtc xcodebuild; do
+            path=$(command -v "$tool" || true)
+            printf '%-10s %s\n' "$tool" "${path:-MISSING}"
+            [ -n "$path" ] || missing=1
+          done
+          df -h "$GITHUB_WORKSPACE"
+          exit "$missing"
+
+      - name: Stage GPU firmware from private artifacts repo (private release only)
+        if: inputs.publish_private_tag != ''
+        env:
+          GH_TOKEN: ${{ secrets.ARTIFACTS_TOKEN }}
+        run: |
+          set -euo pipefail
+          [ -n "${GH_TOKEN:-}" ] || { echo "::error::ARTIFACTS_TOKEN secret is not configured"; exit 1; }
+          vis=$(gh api repos/K1ym/UniXNU-ylp-artifacts --jq .private)
+          [ "$vis" = "true" ] || { echo "::error::Target artifacts repo is NOT private!"; exit 1; }
+          mkdir -p "$UNIXNU_DEVICE/.cache/firmware/ylp-gpu"
+          for f in gen80200_aqe.fw gen80200_gmu.bin gen80200_sqe.fw gen80200_zap.mbn; do
+            gh api "repos/K1ym/UniXNU-ylp-artifacts/contents/gpu-fw/$f" -H "Accept: application/vnd.github.raw" > "$UNIXNU_DEVICE/.cache/firmware/ylp-gpu/$f"
+          done
+          ls -lh "$UNIXNU_DEVICE/.cache/firmware/ylp-gpu"
+
+      - name: Configure and inspect plan
+        id: check
+        working-directory: UniXNU
+        run: |
+          set -euo pipefail
+          if [ -n "${{ inputs.publish_private_tag }}" ]; then
+            defcfg="$UNIXNU_DEVICE/configs/$DEFCONFIG"
+            if ! grep -q "^CONFIG_XNU_OWNER_DATA_VOLUME_UUID=" "$defcfg"; then
+              printf '\nCONFIG_XNU_OWNER_DATA_VOLUME_UUID="00000000-0000-0000-0000-000000000000"\n' >> "$defcfg"
+            fi
+          fi
+          ./unixnu defconfig "$DEFCONFIG" -D "$UNIXNU_DEVICE"
+          ./unixnu status --json -D "$UNIXNU_DEVICE" | tee ../status-ipados27.json
+          work=$(python3 -c "import json; d=json.load(open('../status-ipados27.json')); print(d.get('work',''))")
+          echo "work=$work" >> "$GITHUB_OUTPUT"
+
+      - name: Build kernel
+        id: kernel
+        working-directory: UniXNU
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: ./unixnu build kernel -D "$UNIXNU_DEVICE"
+
+      - name: Publish kernel to private K1ym/UniXNU-ylp-artifacts Release
+        if: inputs.publish_private_tag != ''
+        env:
+          GH_TOKEN: ${{ secrets.ARTIFACTS_TOKEN }}
+          TAG: ${{ inputs.publish_private_tag }}
+        run: |
+          set -euo pipefail
+          vis=$(gh api repos/K1ym/UniXNU-ylp-artifacts --jq .private)
+          [ "$vis" = "true" ] || { echo "::error::Refusing to publish to non-private repo!"; exit 1; }
+          kdir=$(dirname "$(find UniXNU/out -name kernel.macho | head -n 1)")
+          [ -f "$kdir/kernel.macho" ] || { echo "::error::kernel.macho missing"; exit 1; }
+          rep=$(find UniXNU/out -path "*/native-legacy-display/build-report.json" | head -n 1)
+          [ -f "$rep" ] || { echo "::error::native-legacy-display/build-report.json missing"; exit 1; }
+          python3 - "$rep" <<'PYCHK'
+          import json, sys
+          d = json.loads(open(sys.argv[1]).read())
+          print("display build-report:", sys.argv[1], "gpu_fw_embedded =", d.get("gpu_fw_embedded"))
+          assert d.get("gpu_fw_embedded") is True, "GPU FW not embedded!"
+          PYCHK
+          stage="$RUNNER_TEMP/priv-kernel"
+          rm -rf "$stage" && mkdir -p "$stage"
+          cp "$kdir/kernel.macho" "$stage/kernel.macho"
+          if [ -f "$kdir/kernel.json" ]; then
+            cp "$kdir/kernel.json" "$stage/kernel.json"
+          elif [ -f "$kdir/kernel.macho.json" ]; then
+            cp "$kdir/kernel.macho.json" "$stage/kernel.json"
+          fi
+          [ -n "$rep" ] && cp "$rep" "$stage/display-build-report.json"
+          (cd "$stage" && shasum -a 256 * > SHA256SUMS)
+          cat "$stage/SHA256SUMS"
+          zipname="ylp-ipados27-kernel-${TAG}.zip"
+          (cd "$stage" && zip -q -1 "$RUNNER_TEMP/$zipname" *)
+          dev_sha=$(git -C device rev-parse --short HEAD)
+          notes="Kernel build ${TAG} (K1ym/UniXNU-ylp ${dev_sha}, UniXNU ${{ inputs.unixnu_rev }}). Built on macos-26 Xcode ${{ inputs.xcode }} with embedded Adreno 840v2 GPU firmware."
+          if gh release view "$TAG" --repo K1ym/UniXNU-ylp-artifacts >/dev/null 2>&1; then
+            gh release upload "$TAG" "$RUNNER_TEMP/$zipname" --repo K1ym/UniXNU-ylp-artifacts --clobber
+          else
+            gh release create "$TAG" "$RUNNER_TEMP/$zipname" --repo K1ym/UniXNU-ylp-artifacts --title "$TAG" --notes "$notes"
+          fi
+          rm -rf "$stage" "$RUNNER_TEMP/$zipname"
+
+      - name: Build userdata
+        id: userdata
+        if: contains(inputs.steps, 'userdata')
+        working-directory: UniXNU
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          ./unixnu build userdata -D "$UNIXNU_DEVICE"
+          df -h "$GITHUB_WORKSPACE"
+
+      - name: Build payload
+        id: payload
+        if: contains(inputs.steps, 'payload')
+        working-directory: UniXNU
+        env:
+          UNIXNU_UNIQUE_CHIP_ID: ${{ secrets.UNIXNU_UNIQUE_CHIP_ID }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          args=()
+          if [ "${{ inputs.skip_setup }}" = "true" ]; then args+=(--skip-setup); fi
+          ./unixnu build payload -D "$UNIXNU_DEVICE" "${args[@]}"
+
+      - name: Diagnose chained fixup imports on failure
+        if: failure()
+        run: |
+          python3 - <<'PY'
+          import struct, subprocess
+          from pathlib import Path
+          out_log = Path('UniXNU/out/chained-imports-diag.log')
+          lines = []
+          for p in sorted(Path('UniXNU/out').rglob('mach.development.*.unstripped.noctf')):
+              data = p.read_bytes()
+              lines.append(f'=== {p} ({len(data)} bytes) ===')
+              ncmds, = struct.unpack_from('<I', data, 16)
+              off = 32
+              for _ in range(ncmds):
+                  cmd, cmdsize = struct.unpack_from('<II', data, off)
+                  if cmd == 0x80000034:  # LC_DYLD_CHAINED_FIXUPS
+                      doff, dsize = struct.unpack_from('<II', data, off + 8)
+                      ver, soff, ioff, syoff, icnt, ifmt, sfmt = struct.unpack_from('<7I', data, doff)
+                      lines.append(f'LC_DYLD_CHAINED_FIXUPS: ver={ver} imports={icnt} fmt={ifmt} syms_fmt={sfmt}')
+                      for i in range(min(icnt, 200)):
+                          if ifmt == 1:  # DYLD_CHAINED_IMPORT
+                              val, = struct.unpack_from('<I', data, doff + ioff + 4 * i)
+                              ord_ = val & 0xff
+                              weak = (val >> 8) & 1
+                              name_off = val >> 9
+                          elif ifmt == 2:  # DYLD_CHAINED_IMPORT_ADDEND
+                              val, add = struct.unpack_from('<Ii', data, doff + ioff + 8 * i)
+                              ord_, weak, name_off = val & 0xff, (val >> 8) & 1, val >> 9
+                          else:  # DYLD_CHAINED_IMPORT_ADDEND64
+                              val, add = struct.unpack_from('<Qq', data, doff + ioff + 16 * i)
+                              ord_, weak, name_off = val & 0xffff, (val >> 16) & 1, val >> 32
+                          s = doff + syoff + name_off
+                          e = data.index(0, s)
+                          sym = data[s:e].decode('utf-8', 'replace')
+                          lines.append(f'  import[{i}]: ord={ord_} weak={weak} name={sym}')
+                  off += cmdsize
+              nm = subprocess.run(['nm', '-m', str(p)], capture_output=True, text=True)
+              weak_lines = [l for l in nm.stdout.splitlines() if 'weak ' in l or '(undefined)' in l]
+              lines.append(f'nm -m weak/undefined lines ({len(weak_lines)}):')
+              lines.extend('  ' + l for l in weak_lines[:150])
+          import json, bisect
+          for fp in sorted(Path('UniXNU/out').rglob('kernel.failed.json')):
+              rec = json.loads(fp.read_text())
+              mp = fp.with_name('kernel.map.json')
+              lines.append(f'=== PRELINK FAILURE SUMMARY: {fp} ===')
+              slide = int(rec.get('collection_slide', '0x0'), 16)
+              stubs = set()
+              for owner, tmap in rec.get('stubbed', {}).items():
+                  for t, cnt in tmap.items():
+                      orig = (int(t, 16) - slide) & ((1 << 64) - 1)
+                      stubs.add(orig)
+              lines.append(f'unique stubbed original addrs ({len(stubs)}): {[hex(x) for x in sorted(stubs)]}')
+              if mp.is_file():
+                  km = json.loads(mp.read_text())
+                  fns = km.get('functions', {})
+                  keys = sorted(int(k, 16) for k in fns)
+                  for orig in sorted(stubs):
+                      idx = bisect.bisect_left(keys, orig)
+                      nb = []
+                      for j in range(max(0, idx - 2), min(len(keys), idx + 2)):
+                          k = hex(keys[j])
+                          v = fns[k]
+                          nb.append(f'{k}={v.get("symbol") or v.get("native")}({v.get("how")})')
+                      lines.append(f'  stub {hex(orig)} neighbors: ' + ', '.join(nb))
+                  for c in km.get('conflicts', []):
+                      co = int(c.get('orig', '0x0'), 16)
+                      if co in stubs:
+                          lines.append(f'  conflict for {hex(co)}: {c}')
+          out_log.parent.mkdir(parents=True, exist_ok=True)
+          out_log.write_text('\n'.join(lines) + '\n')
+          print('\n'.join(lines[:60]))
+          PY
+
+      - name: Collect sanitized text logs
+        id: logs
+        if: always()
+        env:
+          UNIXNU_UNIQUE_CHIP_ID: ${{ secrets.UNIXNU_UNIQUE_CHIP_ID }}
+        run: |
+          python3 - <<'PY'
+          import os, re, shutil
+          from pathlib import Path
+          target = Path(os.environ['RUNNER_TEMP']) / 'public-logs'
+          shutil.rmtree(target, ignore_errors=True)
+          target.mkdir(parents=True)
+          secret = os.environ.get('UNIXNU_UNIQUE_CHIP_ID', '')
+          count = 0
+          for root_p in [Path('UniXNU/out')]:
+              if not root_p.is_dir(): continue
+              for path in sorted(root_p.rglob('*.log')):
+                  data = path.read_bytes()
+                  if b'\0' in data: continue
+                  text = data.decode('utf-8', 'replace')
+                  if secret: text = text.replace(secret, '***')
+                  text = re.sub(r'https?://[^\s"\x27]*[?&](?:token|sig|signature|key|X-Amz-Signature)=[^\s"\x27]*', '***', text, flags=re.I)
+                  out_name = str(path.relative_to(root_p)).replace('/', '__')
+                  (target / out_name).write_text(text)
+                  count += 1
+          if Path('status-ipados27.json').is_file():
+              shutil.copy2('status-ipados27.json', target / 'status-ipados27.json')
+          for pat in ('userdata-root.json', 'kernel.macho.json', 'kernel.failed.json', 'build-report.json'):
+              for p in Path('UniXNU/out').rglob(pat):
+                  out_name = str(p.relative_to(Path('UniXNU/out'))).replace('/', '__')
+                  shutil.copy2(p, target / out_name)
+          print(f'{count} text logs staged')
+          PY
+
+      - name: Upload sanitized build logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ylp-ipados27-logs-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/public-logs/*
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Remove proprietary inputs
+        if: always()
+        run: |
+          rm -rf UniXNU/out/ipsw UniXNU/out/feeds device/.cache/firmware UniXNU/out/*/tree/.cache/firmware UniXNU/out/*/*/*/tree/.cache/firmware "$RUNNER_TEMP/priv-kernel" UniXNU/out/*/*/*/kernel/kernel.macho

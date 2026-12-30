@@ -1,0 +1,12 @@
+# Board patch paths, one per line in application order.
+0001-arm64-platform-sleep-hook.patch
+0002-ylp-ufs-driver.patch
+0003-ipados17-vc-text-console.patch
+0004-ylp-bsd-apfs.patch
+0005-ylp-gpu-addon-hook.patch
+0006-ylp-adreno-grant-all.patch
+0007-ylp-crash-log.patch
+0008-ylp-idle-flush.patch
+0009-ylp-vm-4k-limits.patch
+0010-ylp-compressor-thrashing.patch
+0011-ylp-gpu-client-memlimits.patch

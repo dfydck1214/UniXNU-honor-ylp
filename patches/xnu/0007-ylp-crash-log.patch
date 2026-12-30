@@ -1,0 +1,74 @@
+From: UniXNU-ylp
+Subject: Log UI/Settings/GPU-client fatal exceptions and exit reasons to console and COM4 ring
+
+diff --git a/bsd/uxkern/ux_exception.c b/bsd/uxkern/ux_exception.c
+--- a/bsd/uxkern/ux_exception.c
++++ b/bsd/uxkern/ux_exception.c
+@@ -127,6 +127,24 @@ handle_ux_exception(thread_t                    thread,
+ 	/* Translate exception and code to signal type */
+ 	int ux_signal = ux_exception(exception, code, subcode);
+ 
++	if (ux_signal != 0 &&
++	    (strncmp(p->p_comm, "backboardd", 10) == 0 ||
++	     strncmp(p->p_comm, "SpringBoard", 11) == 0 ||
++	     strncmp(p->p_comm, "Preferences", 11) == 0 ||
++	     strncmp(p->p_comm, "MobileSafari", 12) == 0 ||
++	     strncmp(p->p_comm, "com.apple.WebKit", 16) == 0 ||
++	     strncmp(p->p_comm, "iconservicesagent", 17) == 0 ||
++	     strncmp(p->p_comm, "Spotlight", 9) == 0 ||
++	     strncmp(p->p_comm, "spaceattribution", 16) == 0 ||
++	     strncmp(p->p_comm, "Settings", 8) == 0)) {
++		extern void ylp_crash_ring_push(const char *msg);
++		char _wbuf[96];
++		snprintf(_wbuf, sizeof(_wbuf), "exc %s(%d) e=%d sig=%d c=0x%llx sub=0x%llx",
++		    p->p_comm, proc_getpid(p), exception, ux_signal,
++		    (unsigned long long)code, (unsigned long long)subcode);
++		ylp_crash_ring_push(_wbuf);
++	}
++
+ 	uthread_t ut = get_bsdthread_info(thread);
+ 
+ 	/*
+diff --git a/bsd/kern/kern_exit.c b/bsd/kern/kern_exit.c
+--- a/bsd/kern/kern_exit.c
++++ b/bsd/kern/kern_exit.c
+@@ -1490,6 +1490,17 @@ exit1_internal(proc_t p, int rv, int *retval, boolean_t thread_can_terminate, bo
+ 	return exit_with_reason(p, rv, retval, thread_can_terminate, perf_notify, jetsam_flags, OS_REASON_NULL);
+ }
+ 
++char ylp_crash_ring[16][96];
++volatile uint32_t ylp_crash_ring_count = 0;
++
++void
++ylp_crash_ring_push(const char *msg)
++{
++	uint32_t idx = os_atomic_inc_orig(&ylp_crash_ring_count, relaxed) & 15u;
++	strlcpy(ylp_crash_ring[idx], msg ? msg : "", sizeof(ylp_crash_ring[idx]));
++	printf("ylp-crash: %s\n", ylp_crash_ring[idx]);
++}
++
+ /*
+  * NOTE: exit_with_reason drops a reference on the passed exit_reason
+  */
+@@ -1512,6 +1523,21 @@ exit_with_reason(proc_t p, int rv, int *retval, boolean_t thread_can_terminate,
+ 	}
+ #endif
+ 
++	{
++		uint32_t ns = exit_reason ? (uint32_t)exit_reason->osr_namespace : 0u;
++		uint64_t rc = exit_reason ? (uint64_t)exit_reason->osr_code : 0ULL;
++		int sig = WTERMSIG(rv);
++		if (sig != 0 || ns != 0u ||
++		    strncmp(p->p_comm, "Preferences", 11) == 0 ||
++		    strncmp(p->p_comm, "backboardd", 10) == 0 ||
++		    strncmp(p->p_comm, "SpringBoard", 11) == 0) {
++			char _wbuf[96];
++			snprintf(_wbuf, sizeof(_wbuf), "exit %s(%d) rv=0x%x sig=%d ns=%u c=0x%llx",
++			    p->p_comm, proc_getpid(p), rv, sig, ns, (unsigned long long)rc);
++			ylp_crash_ring_push(_wbuf);
++		}
++	}
++
+ 	/*
+ 	 * If a thread in this task has already
+ 	 * called exit(), then halt any others

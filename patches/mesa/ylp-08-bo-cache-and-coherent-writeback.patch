@@ -1,0 +1,20 @@
+diff --git a/src/freedreno/vulkan/tu_knl_darwin.cc b/src/freedreno/vulkan/tu_knl_darwin.cc
+index 705af84..c9f4e70 100644
+--- a/src/freedreno/vulkan/tu_knl_darwin.cc
++++ b/src/freedreno/vulkan/tu_knl_darwin.cc
+@@ -1402,12 +1402,13 @@ darwin_bo_init(struct tu_device *dev, struct vk_object_base *base,
+          return vk_errorf(dev, VK_ERROR_OUT_OF_DEVICE_MEMORY, "BoAlloc failed: 0x%x", kr);
+       }
+ 
++      const bool owned_coherent = !!(dw.params.flags & NativeAdrenoParamsOwnedCoherent);
+       NativeAdrenoAbiBoMap map = {
+          .handle = reply.handle,
+          .iova = iova,
+          .permissions = read_only ? 1u : 3u,
+-         .writeback = 0,
+-         .shareability = 2,
++         .writeback = owned_coherent ? 1u : 0u,
++         .shareability = owned_coherent ? 3u : 2u,
+       };
+       NativeAdrenoAbiBoMapReply mapped = {};
+       kr = dw_call(NativeAdrenoMethodBoMap, &map, sizeof(map), &mapped, sizeof(mapped));

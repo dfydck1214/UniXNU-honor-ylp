@@ -1,0 +1,26 @@
+# Board XNU 12377 patches for production macos-26 + Xcode 26.6 builds, in application order.
+0001-arm64-platform-sleep-hook.patch
+0003-owner-root-inert-globals.patch
+0006-unixnu-kernel-stack-shift.patch
+0007-darwin26-posix-spawnattr.patch
+0008-sm8850-amp-edge-scheduler.patch
+0009-ylp-ufs-driver.patch
+0010-ylp-vc-text-console.patch
+0011-ylp-adreno-grant-all.patch
+0012-ipados27-arm64e-4k-runtime.patch
+0013-ipados27-appsync.patch
+0014-ipados27-daily-quiet.patch
+0015-ylp-launch-policy.patch
+0016-ylp-wifi-xnu.patch
+0017-ylp-migration-rerun.patch
+0018-ylp-adsp-audio-xnu.patch
+0019-ylp-bluetooth-xnu.patch
+0020-ylp-compositor-prime.patch
+0021-ylp-cpu-idle-mach.patch
+0022-ylp-r39-smoothness-wave1.patch
+0023-ylp-r40-sched-edge-ipi-fix.patch
+0024-ylp-v32-union-root-fsid.patch
+0025-ylp-psci-idle.patch
+0026-ylp-webkit-mig-trace.patch
+0027-ylp-ipados-vm-swap-postmount.patch
+0028-ylp-bootstrap-8g-and-vmm-hide.patch
