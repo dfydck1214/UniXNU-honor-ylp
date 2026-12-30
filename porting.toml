@@ -347,26 +347,26 @@ next_action = [
 id = "diagnostics"
 status = "planned"
 components = []
-paths = ["docs/**", "scripts/**", "records/**", "tests/**"]
+paths = ["docs/**", "scripts/**", "records/**", "tests/**", "tools/**"]
 inputs = [
-  "adb wireless shell available on the tablet; serial ACLDBB5B18000220; boot slot _b.",
-  "Workspace captures: getprop.txt, bootconfig.txt, fdt.dtb, partitions.txt, by-name.txt, block.txt, dmesg.txt, touch.txt, display.txt, net.txt, battery.txt, ufs.txt.",
+  "adb wireless shell available on the tablet; serial redacted; boot slot _b at capture time.",
+  "Sanitized captures committed under docs/hardware/: bootconfig.txt, hardware-props.txt, partitions.txt, by-name.txt and ylp-fdt.dtb (950,193 bytes, 5,504 nodes / 28,075 properties).",
 ]
 configuration = [
-  "No diagnostics scripts added to the repository yet.",
+  "tools/ylp_fdt.py is a standalone FDT reader with --find, --dump, --dumpall and --stats modes; docs/hardware/README.md records the provenance of every capture.",
 ]
 procedure = [
-  "Commit sanitized captures under docs/hardware/ and add analysis scripts under tools/.",
+  "Run python tools/ylp_fdt.py docs/hardware/ylp-fdt.dtb --dump <node> <depth> to read panel, touch, cnss-peach or reserved-memory nodes.",
 ]
 findings = [
-  "Raw captures live only in the workspace; nothing is committed yet.",
+  "Hardware evidence is now in-tree: bootconfig, curated identity properties, GPT table, by-name map and the raw FDT, with the serial number replaced by <redacted-serial>.",
 ]
 completion = [
   "Hardware evidence is reproducible from the repository.",
 ]
 limits = [
-  "Not started.",
+  "Captures were taken from Android 17 slot _b before unlock; xbl_config, dtbo and vendor_boot images are not captured yet.",
 ]
 next_action = [
-  "Add the FDT and partition dumps to docs/hardware and add a small analysis script.",
+  "Use docs/hardware/ylp-fdt.dtb to rewrite dts/ylp.dts and the display, touch, PMIC and reserved-memory values in board.toml.",
 ]
