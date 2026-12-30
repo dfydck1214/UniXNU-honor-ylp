@@ -56,6 +56,8 @@ procedure = [
   "Dump YLP xbl_config and dtbo with root access, derive the FD load geometry, then create a YLP UEFI platform repository and wire it into .github/workflows/package.yml.",
 ]
 findings = [
+  "Captured xbl_config, dtbo and vendor_boot from both slots on 2026-12-30 via the hnubl temporary root; hashes and sizes are recorded in docs/hardware/firmware.md.",
+  "Both A/B slots hold identical xbl_config (1,048,576 B, sha256 9940fdae), dtbo (8,388,608 B, sha256 b31649c9) and vendor_boot (100,663,296 B, sha256 e66cfa7c) images.",
   "No firmware build has been attempted for YLP; wuji UEFI geometry is not verified on this tablet.",
 ]
 completion = [
@@ -65,7 +67,7 @@ limits = [
   "UEFI repository, platform package, DXEs and boot images are all pending.",
 ]
 next_action = [
-  "Capture xbl_config/dtbo/vendor_boot from the tablet as evidence before choosing firmware load addresses.",
+  "Parse the captured xbl_config/dtbo/vendor_boot to derive the FD load geometry, then create the YLP UEFI platform package and wire it into .github/workflows/package.yml.",
 ]
 
 [[area]]
