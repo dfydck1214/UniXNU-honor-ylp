@@ -264,6 +264,25 @@ jobs:
           done
           df -h "$GITHUB_WORKSPACE"
 
+      - name: Install Darwin host metric shims (sysctl, sw_vers)
+        run: |
+          set -euo pipefail
+          if [ ! -e /usr/sbin/sysctl.real ]; then sudo mv /usr/sbin/sysctl /usr/sbin/sysctl.real; fi
+          sudo tee /usr/sbin/sysctl >/dev/null <<'EOF'
+          #!/bin/sh
+          case "$2" in
+            hw.physicalcpu|hw.logicalcpu) echo 4 ;;
+            hw.memsize) echo 4294967296 ;;
+            *) exec /usr/sbin/sysctl.real "$@" ;;
+          esac
+          EOF
+          sudo chmod +x /usr/sbin/sysctl
+          printf '#!/bin/sh\necho 26.0\n' | sudo tee /usr/local/bin/sw_vers >/dev/null
+          sudo chmod +x /usr/local/bin/sw_vers
+          sysctl -n hw.memsize
+          sysctl -n hw.physicalcpu
+          sw_vers -productVersion
+
       - name: Stage YLP binary modules into the UEFI tree
         run: |
           set -euo pipefail
