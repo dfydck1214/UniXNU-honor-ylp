@@ -33,6 +33,7 @@ findings = [
   "First macOS build attempt (build-ipados27.yml run 52713562276, macos-26, steps=kernel) sat queued for 15 minutes and was cancelled by GitHub without being picked up by a runner; added .github/workflows/probe-macos.yml to test macos-15 and macos-latest availability for this account.",
   "Probe run 52716087335 (macos-15 and macos-latest) also stayed queued: GitHub annotated the cancelled kernel job 'The job was not acquired by Runner of type hosted even after multiple attempts' with a notice about macOS arm64 capacity constraints. The probe now also covers macos-15-intel and macos-13.",
   "All macOS hosted labels (macos-26, macos-15, macos-latest, macos-15-intel, macos-13) stayed queued and were never picked up by a runner (probe run 52718499264), so .github/workflows/build-kernel-linux.yml was added: it runs the same UniXNU kernel step on ubuntu-latest with the upstream glibc Linux cross toolchain (scripts/linux/setup-toolchain.py, installed to /home/runner/unixnu-toolchain and cached with actions/cache).",
+  ".github/workflows/build-image-linux.yml now chains defconfig, kernel, firmware (dfydck1214/uefi-ylp + private Binaries/ylp), kernel-only payload and bootimg on ubuntu-latest; board.toml [os_overrides.\"ipados-27.0.1-24A446\"] removes payload.skip_setup_tool and payload.runtime for this bring-up stage because no preserved Data seed exists yet (creating one needs the macOS-only AEA decrypt).",
 ]
 completion = [
   "porting-record check passes in CI with every required area present and all declared components assigned.",
@@ -77,6 +78,7 @@ findings = [
   "First firmware build (build-uefi run 52711658287, commit 5304655) cloned UniXNU, uefi-ylp and mu_basecore, installed the stock blobs, then EDK2 failed with error 000E on the missing PACKAGES_PATH entry Silicium-ACPI/Platforms/Honor; the other package paths (uefi, Platforms/Honor, Silicon/Qualcomm, Silicon/Silicium, Silicium-ACPI/Silicon/Qualcomm) all exist.",
   "Second failure (run 52712120613) was GenSec ERROR 0001 writing the FFS object for EnvDxeEnhanced: the generated INF used BASE_NAME = \"EnvDxeEnhanced\" with quotes, so EDK2 kept the quotes in the FFS directory name. The INF template in firmware/mu-silicium/make-binaries-ylp.py now writes unquoted BASE_NAME like the stock Device-Binaries INFs, and the artifacts repo was refreshed to commit e67b65a7.",
   "Third run 52712836092 succeeded: artifact ylp-uefi-fd contains Build/ylpPkg/DEBUG_CLANGPDB/FV/SILICIUM_UEFI.fd at 3,145,728 bytes (0x300000) with FVMAIN [99%Full] 3,620,864 used 3,619,096 and FVMAIN_COMPACT [21%Full] 3,145,728 used 690,584. The FD fits exactly FD_BASE 0xC6900000 / FD_SIZE 0x300000; see docs/hardware/uefi-build.md.",
+  "board.toml [os_overrides.\"ipados-27.0.1-24A446\"] removes payload.skip_setup_tool and payload.runtime for the bring-up image, so bootimg packs SILICIUM_UEFI.fd with the compiled dts/ylp.dts device tree (append_dtb) and the kernel-only 176 MiB payload.img as ramdisk; 8 GiB owned_memory_size stays as in the wuji baseline for now.",
 ]
 completion = [
   "A YLP UEFI FD builds and boots to the UEFI menu and DarwinBoot handoff on hardware.",
@@ -164,6 +166,7 @@ findings = [
   "UFS @1d84000 regs, IRQ 265 and iommu stream 0x60 were re-checked against the YLP FDT and are unchanged; the ufs node stays disabled in dts.",
   "YLP userdata geometry 6057984..124466639 (4 KiB LBA) differs from wuji (5661992..61390842); wuji UFS patch scripts cannot be used unchanged.",
   "board.toml [firmware].packages no longer lists the non-existent Silicium-ACPI/Platforms/Honor path so the EDK2 build can resolve PACKAGES_PATH; this does not touch the userdata LBA range.",
+  "board.toml [os_overrides.\"ipados-27.0.1-24A446\"] disables payload.runtime (and payload.skip_setup_tool) for the bring-up image, so no APFS/UFS userspace is built yet; the userdata geometry is unchanged.",
 ]
 completion = [
   "VerifiedRoot and APFS data container mount from the YLP UFS on hardware.",
@@ -358,6 +361,7 @@ procedure = [
 findings = [
   "Package workflow cannot run for YLP yet: no UEFI checkout in package.yml and template placeholders remain.",
   "board.toml [firmware].packages dropped {uefi}/Silicium-ACPI/Platforms/Honor after EDK2 error 000E; the new build-uefi workflow is not the package workflow yet.",
+  "build-image-linux.yml runs defconfig/kernel/firmware/payload/bootimg on ubuntu-latest and publishes boot.img parts to the private artifacts repository; package.yml is still the untouched template and the release manifest is not produced yet.",
 ]
 completion = [
   "GitHub Actions produces boot.img, payload.img and kernel.macho for YLP.",

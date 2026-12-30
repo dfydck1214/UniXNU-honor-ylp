@@ -1,0 +1,222 @@
+name: Build Ylp iPadOS 27 boot image (Linux host toolchain)
+
+# End-to-end bring-up image on a Linux runner (macOS hosted runners are queued).
+# kernel -> firmware (YLP UEFI FD) -> kernel-only payload -> bootimg.
+# The boot image goes to the PRIVATE artifacts repository as <90 MiB parts.
+
+on:
+  workflow_dispatch:
+    inputs:
+      unixnu_rev:
+        description: "Upstream UniXNU core commit SHA"
+        required: false
+        default: "0ae5817064e64896e2bdb1b73ec5bbce6d7d68ff"
+      uefi_ref:
+        description: "Branch/ref of dfydck1214/uefi-ylp"
+        required: false
+        default: "wuji"
+      defconfig:
+        description: "Defconfig name in configs/"
+        required: false
+        default: "ylp_ipados27_defconfig"
+      ipsw_url:
+        description: "Optional IPSW URL override (empty uses profiles/os/ipados-27.0.1-24A446)"
+        required: false
+        default: ""
+      unique_chip_id:
+        description: "Platform seed (8 hex digits) for payload.adt.unique_chip_id = required"
+        required: false
+        default: "00000001"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ylp-ipados27-image-linux-${{ github.ref }}-${{ inputs.defconfig }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 420
+    env:
+      UNIXNU_DEVICE: ${{ github.workspace }}/device
+      UNIXNU_IPSW: ${{ inputs.ipsw_url }}
+      DEFCONFIG: ${{ inputs.defconfig }}
+      UNIXNU_TOOLCHAIN: /home/runner/unixnu-toolchain
+      UNIXNU_UEFI: ${{ github.workspace }}/uefi
+      UNIXNU_UNIQUE_CHIP_ID: ${{ inputs.unique_chip_id }}
+    steps:
+      - name: Checkout Ylp device repo
+        uses: actions/checkout@v4
+        with:
+          path: device
+
+      - name: Checkout upstream UniXNU
+        run: |
+          set -euo pipefail
+          git init UniXNU
+          git -C UniXNU remote add origin https://github.com/UniXNU/UniXNU.git
+          git -C UniXNU fetch --depth=1 origin "${{ inputs.unixnu_rev }}"
+          git -C UniXNU checkout --detach FETCH_HEAD
+          git -C UniXNU submodule update --init --depth=1
+
+      - name: Checkout YLP UEFI platform (dfydck1214/uefi-ylp)
+        uses: actions/checkout@v4
+        with:
+          repository: dfydck1214/uefi-ylp
+          ref: ${{ inputs.uefi_ref }}
+          path: uefi
+          fetch-depth: 1
+
+      - name: Checkout YLP binary modules (private artifacts)
+        uses: actions/checkout@v4
+        with:
+          repository: dfydck1214/UniXNU-honor-ylp-artifacts
+          token: ${{ secrets.ARTIFACTS_TOKEN }}
+          path: artifacts
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Cache Linux cross toolchain
+        id: toolchain-cache
+        uses: actions/cache@v4
+        with:
+          path: /home/runner/unixnu-toolchain
+          key: unixnu-linux-toolchain-v1-${{ hashFiles('UniXNU/scripts/linux/setup-toolchain.py', 'UniXNU/scripts/linux/llvm-xnu-builtin-type.patch') }}
+
+      - name: Install Linux cross toolchain
+        run: |
+          set -euo pipefail
+          sudo -E python3 UniXNU/scripts/linux/setup-toolchain.py "$UNIXNU_TOOLCHAIN" -j "$(nproc)"
+          df -h "$GITHUB_WORKSPACE"
+
+      - name: Install EDK2 host tools and expose LLVM binaries
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends acpica-tools nasm llvm lld clang
+          llvm_dir=$(ls -d /usr/lib/llvm-*/bin | sort -V | tail -n 1)
+          for t in "$llvm_dir"/*; do
+            n=$(basename "$t")
+            if [ ! -e "/usr/local/bin/$n" ]; then sudo ln -s "$t" "/usr/local/bin/$n"; fi
+          done
+          for t in clang lld-link llvm-lib llvm-rc llvm-objcopy llvm-nm dtc fdtput fdtget mformat mcopy; do
+            command -v "$t" >/dev/null || { echo "missing host tool: $t"; exit 1; }
+          done
+
+      - name: Stage YLP binary modules into the UEFI tree
+        run: |
+          set -euo pipefail
+          mkdir -p uefi/Binaries
+          cp -R artifacts/Binaries/ylp uefi/Binaries/ylp
+          test -f uefi/Binaries/ylp/QcomPkg/Drivers/ChipInfo/ChipInfo.inf
+
+      - name: Configure and inspect plan
+        working-directory: UniXNU
+        run: |
+          set -euo pipefail
+          ./unixnu defconfig "$DEFCONFIG" -D "$UNIXNU_DEVICE"
+          ./unixnu status --json -D "$UNIXNU_DEVICE" | tee ../status-ipados27-image.json
+
+      - name: Build kernel (Linux host toolchain)
+        id: kernel
+        working-directory: UniXNU
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: ./unixnu build kernel -D "$UNIXNU_DEVICE"
+
+      - name: Build UEFI firmware
+        working-directory: UniXNU
+        run: ./unixnu build firmware -D "$UNIXNU_DEVICE" --uefi "$UNIXNU_UEFI"
+
+      - name: Build kernel-only payload
+        working-directory: UniXNU
+        run: ./unixnu build payload -D "$UNIXNU_DEVICE" --uefi "$UNIXNU_UEFI" --unique-chip-id "$UNIXNU_UNIQUE_CHIP_ID"
+
+      - name: Build boot image
+        working-directory: UniXNU
+        run: |
+          set -euo pipefail
+          cfg="${DEFCONFIG%_defconfig}"
+          work="out/ylp/ipados-27.0.1-24A446/$cfg"
+          ./unixnu bootimg -D "$UNIXNU_DEVICE" --uefi "$UNIXNU_UEFI" \
+            --dtb "$work/device-tree/hardware.dtb" -o ../boot.img
+          cp "$work/boot/boot.json" ../boot.json
+          ls -l ../boot.img
+          sha256sum ../boot.img
+
+      - name: Collect sanitized text logs
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import os, re, shutil
+          from pathlib import Path
+          target = Path(os.environ['RUNNER_TEMP']) / 'linux-logs'
+          shutil.rmtree(target, ignore_errors=True)
+          target.mkdir(parents=True)
+          count = 0
+          root_p = Path('UniXNU/out')
+          if root_p.is_dir():
+              for path in sorted(root_p.rglob('*.log')):
+                  data = path.read_bytes()
+                  if b'\0' in data:
+                      continue
+                  text = data.decode('utf-8', 'replace')
+                  text = re.sub(r'https?://[^\s"\x27]*[?&](?:token|sig|signature|key|X-Amz-Signature)=[^\s"\x27]*', '***', text, flags=re.I)
+                  out_name = str(path.relative_to(root_p)).replace('/', '__')
+                  (target / out_name).write_text(text)
+                  count += 1
+          for pat in ('kernel.macho.json', 'kernel.failed.json', 'build-report.json', 'payload.json', 'boot.json'):
+              if root_p.is_dir():
+                  for p in root_p.rglob(pat):
+                      out_name = str(p.relative_to(root_p)).replace('/', '__')
+                      shutil.copy2(p, target / out_name)
+          for name in ('status-ipados27-image.json', 'boot.json'):
+              if Path(name).is_file():
+                  shutil.copy2(name, target / name)
+          print(f'{count} text logs staged')
+          PY
+
+      - name: Upload sanitized build logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ylp-ipados27-image-logs-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/linux-logs/*
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Publish boot image parts to the private artifacts repository
+        env:
+          ARTIFACTS_TOKEN: ${{ secrets.ARTIFACTS_TOKEN }}
+        run: |
+          set -euo pipefail
+          test -f boot.img
+          git init publish
+          cd publish
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add origin "https://x-access-token:${ARTIFACTS_TOKEN}@github.com/dfydck1214/UniXNU-honor-ylp-artifacts.git"
+          git fetch --depth 1 origin main
+          git checkout -B main FETCH_HEAD
+          mkdir -p boot
+          rm -f boot/ylp-ipados27-boot.img*
+          split -b 83886080 -d -a 3 ../boot.img boot/ylp-ipados27-boot.img.part-
+          sha256sum ../boot.img | cut -d' ' -f1 > boot/ylp-ipados27-boot.img.sha256
+          cp ../boot.json boot/ylp-ipados27-boot.json
+          git add boot
+          if git diff --cached --quiet; then echo "no changes"; exit 0; fi
+          git commit -m "boot: YLP iPadOS 27 bring-up image from run ${GITHUB_RUN_ID} (${GITHUB_SHA})"
+          git push origin HEAD:main
+
+      - name: Remove proprietary inputs
+        if: always()
+        run: |
+          rm -rf UniXNU/out/ipsw UniXNU/out/feeds device/.cache/firmware UniXNU/out/*/*/*/tree/.cache/firmware boot.img boot.json

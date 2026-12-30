@@ -170,6 +170,12 @@ button-names = ["hold", "voldown", "volup"]
 [adt.buttons.u32]
 home-button-type = 2
 
+[os_overrides."ipados-27.0.1-24A446"]
+# Bring-up stage: no preserved Data seed or IPSW-derived userspace yet (creating one
+# needs the macOS-only AEA decrypt), so build a kernel-only payload for the first
+# fastboot boot smoke test. Same override pattern as the iPadOS 17 and macOS blocks.
+remove = ["payload.skip_setup_tool", "payload.runtime"]
+
 [os_overrides."ipados-27.0.1-24A446".kernel.prelink]
 # Base iPadOS 27.0.1 (24A446) prelink roots plus Apple's native USB device stack (IOUSBDeviceFamily, AppleUSBXDCI, AppleUSBDeviceMux).
 roots = [
