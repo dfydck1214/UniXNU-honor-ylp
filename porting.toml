@@ -30,6 +30,7 @@ findings = [
   "porting-record validation previously failed because the wuji record referenced docs/AI_FLASHING_GUIDE.md, absent from this repository; the record was rewritten as a planned YLP record.",
   ".github/workflows/build-uefi.yml builds the YLP UEFI FD on ubuntu-latest from the YLP Mu-Silicium fork dfydck1214/uefi-ylp (Platforms/Honor/ylpPkg plus Resources/Configs/ylp.toml) and the private dfydck1214/UniXNU-honor-ylp-artifacts Binaries/ylp set; first run 52711658287 failed in EDK2 error 000E because PACKAGES_PATH listed Silicium-ACPI/Platforms/Honor.",
   "board.toml [firmware].packages now omits {uefi}/Silicium-ACPI/Platforms/Honor (Silicium-ACPI only ships vendor Platforms directories); the FD build does not include YLP ACPI tables yet.",
+  "First macOS build attempt (build-ipados27.yml run 52713562276, macos-26, steps=kernel) sat queued for 15 minutes and was cancelled by GitHub without being picked up by a runner; added .github/workflows/probe-macos.yml to test macos-15 and macos-latest availability for this account.",
 ]
 completion = [
   "porting-record check passes in CI with every required area present and all declared components assigned.",
