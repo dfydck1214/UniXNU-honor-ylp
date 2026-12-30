@@ -382,7 +382,7 @@ jobs:
           work="out/ylp/ipados-27.0.1-24A446/$cfg"
           ./unixnu bootimg -D "$UNIXNU_DEVICE" --uefi "$UNIXNU_UEFI" \
             --dtb "$work/device-tree/hardware.dtb" -o ../boot.img
-          cp "$work/boot/boot.json" ../boot.json
+          test -f ../boot.json
           ls -l ../boot.img
           sha256sum ../boot.img
 
