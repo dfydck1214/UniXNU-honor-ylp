@@ -130,7 +130,7 @@ jobs:
           _dk_src = _xnu_work / 'iokit/DriverKit'
           if not _dk_src.is_dir():
               raise SystemExit(f'xnu DriverKit sources missing: {_dk_src}')
-          def _iig_generate(inp, out):
+          def _iig_generate(inp, out, extra=()):
               out.parent.mkdir(parents=True, exist_ok=True)
               res = subprocess.run([str(_iig_tool), '--def', str(inp), '--header', str(out),
                                     '--impl', str(out.with_name(out.stem + '.iig.cpp')),
@@ -141,7 +141,7 @@ jobs:
                                     '-I', str(_xnu_work / 'bsd'), '-I', str(_xnu_work / 'libkern'),
                                     '-I', str(_xnu_work / 'EXTERNAL_HEADERS'),
                                     '-x', 'c++', '-std=gnu++2b', '-fblocks', '-D__IIG=1',
-                                    '-DDRIVERKIT_PRIVATE=1', '-DPRIVATE_WIFI_ONLY=1', '-DXNU_PLATFORM_MacOSX=1'],
+                                    '-DDRIVERKIT_PRIVATE=1', '-DPRIVATE_WIFI_ONLY=1', '-DXNU_PLATFORM_MacOSX=1', *extra],
                                    capture_output=True, text=True)
               if res.returncode or not out.is_file():
                   print(res.stdout[-4000:])
@@ -162,9 +162,11 @@ jobs:
           for _f in sorted((iohid_repo / 'IOHIDFamily').glob('*.h')):
               if not (_hid_inc / _f.name).exists():
                   _shutil.copyfile(_f, _hid_inc / _f.name)
-          # Only IOHIDDevice.h is in the HID include closure; IOHIDEventService.iig cannot be parsed by iig on Linux
-          for _iig in [iohid_repo / 'HIDDriverKit' / 'IOHIDDevice.iig']:
-              _iig_generate(_iig, _hid_inc / (_iig.stem + '.h'))
+          # HIDDriverKit .iig include <DriverKit/IOTypes.h>, whose `#if KERNEL` lines break once
+          # OSObject.iig defines KERNEL=IIG_KERNEL. Pre-include the SDK (unifdef'd) IOTypes.h so its
+          # __IOKIT_IOTYPES_H guard makes the source copy a no-op, as IOHIDDeviceTypes.h already does.
+          for _iig in sorted((iohid_repo / 'HIDDriverKit').glob('*.iig')):
+              _iig_generate(_iig, _hid_inc / (_iig.stem + '.h'), extra=('-include', 'IOKit/IOTypes.h'))
           """
           kern_anchor = "mac_kern_hdrs = mac_sdk / 'System/Library/Frameworks/Kernel.framework/Versions/A/Headers'"
           assert s.count(kern_anchor) == 1, s.count(kern_anchor)
