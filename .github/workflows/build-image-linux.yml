@@ -162,7 +162,8 @@ jobs:
           for _f in sorted((iohid_repo / 'IOHIDFamily').glob('*.h')):
               if not (_hid_inc / _f.name).exists():
                   _shutil.copyfile(_f, _hid_inc / _f.name)
-          for _iig in sorted((iohid_repo / 'HIDDriverKit').glob('*.iig')):
+          # Only IOHIDDevice.h is in the HID include closure; IOHIDEventService.iig cannot be parsed by iig on Linux
+          for _iig in [iohid_repo / 'HIDDriverKit' / 'IOHIDDevice.iig']:
               _iig_generate(_iig, _hid_inc / (_iig.stem + '.h'))
           """
           kern_anchor = "mac_kern_hdrs = mac_sdk / 'System/Library/Frameworks/Kernel.framework/Versions/A/Headers'"
