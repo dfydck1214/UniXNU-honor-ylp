@@ -25,7 +25,8 @@ procedure = [
   "Push to main; .github/workflows/porting-record.yml runs the same check on GitHub runners.",
 ]
 findings = [
-  "Scaffold is a renamed wuji tree: kernel_args, patches, DTS and scripts still describe Lenovo Y700 hardware and are not YLP facts.",
+  "Scaffold remains a renamed wuji tree for scripts, patches and kernel_args; dts/ylp.dts and the shared SM8850 DTSI now carry YLP FDT facts.",
+  "dts/ylp.dts was rewritten from docs/hardware/ylp-fdt.dtb (model honor,ylp, 12 GiB two-bank memory, 11 reserved regions from /reserved-memory); soc/sm8850/dts/sm8850.dtsi QUP block now matches YLP's qupv3_1/spi@a88000 instead of the wuji QUP4/SE19 layout.",
   "porting-record validation previously failed because the wuji record referenced docs/AI_FLASHING_GUIDE.md, absent from this repository; the record was rewritten as a planned YLP record.",
 ]
 completion = [
@@ -35,7 +36,7 @@ limits = [
   "No UniXNU image has been built for YLP and none has been booted; no YLP-specific device tree or defconfig exists yet.",
 ]
 next_action = [
-  "Extract display, touch, connectivity, PMIC and reserved-memory properties from fdt.dtb and rewrite dts/ylp.dts, configs/ylp_ipados27_defconfig and board.toml.",
+  "Rewrite configs/ylp_ipados27_defconfig and the Lenovo-specific board.toml kernel_args/payload overrides, then capture xbl_config/dtbo/vendor_boot for the YLP UEFI package.",
 ]
 
 [[area]]
@@ -83,7 +84,8 @@ procedure = [
   "Port the sm8850 CPU, GIC and timer nodes from fdt.dtb into dts/ylp.dts, build an ArmCpu test kernel and boot it on the tablet.",
 ]
 findings = [
-  "CPU topology and PSCI enable method extracted from the live FDT; no PSCI calls have been made from UniXNU on YLP.",
+  "CPU topology and PSCI enable method extracted from the live FDT (cpu@0..cpu@500, cpu@10000/cpu@10100); GIC @0x17000000 and the 19.2 MHz arch timer were re-checked against ylp-fdt.dtb, and dts/ylp.dts now enables &cpu0..&cpu7.",
+  "No PSCI calls have been made from UniXNU on YLP.",
 ]
 completion = [
   "All 8 cores come online under UniXNU with working timer and IPI on YLP.",
@@ -92,7 +94,7 @@ limits = [
   "Not started.",
 ]
 next_action = [
-  "Write YLP CPU nodes and interrupt controller nodes in dts/ylp.dts.",
+  "Port the YLP CPU clock/timing driver data from the FDT; no PSCI call attempted yet.",
 ]
 
 [[area]]
@@ -111,7 +113,7 @@ procedure = [
   "Select a contiguous owned_memory range from the decoded YLP memory map, add reserved-memory nodes to dts/ylp.dts and test early kernel boot with ArmSmmu4K.",
 ]
 findings = [
-  "YLP reserved-memory layout captured from fdt.dtb; bootconfig confirms 12 GiB DRAM.",
+  "YLP reserved-memory layout (11 carveouts, incl. gunyah_hyp 0xe00000, smem 0x200000, qdss reusable, splash 0xfc800000+0x2b00000, lcp_dare 0x6000000) and the two-bank 2 GiB + 10 GiB split are now written into dts/ylp.dts; bootconfig confirms 12 GiB DRAM.",
 ]
 completion = [
   "Kernel boots on YLP with SMMU mappings covering the chosen memory window and all reserved regions excluded.",
@@ -120,7 +122,7 @@ limits = [
   "Not started.",
 ]
 next_action = [
-  "Decode /memory reg pairs into usable ranges and pick the initial owned window size.",
+  "Pick the initial owned memory window (payload.adt owned_memory_size/floor) inside the 10 GiB high bank.",
 ]
 
 [[area]]
@@ -139,7 +141,8 @@ procedure = [
   "Adapt the VerifiedRoot and APFS scripts to YLP UFS geometry, keep all Android partitions untouched and validate on a boot image.",
 ]
 findings = [
-  "YLP userdata geometry differs from wuji (5661992..61390842); wuji UFS patch scripts cannot be used unchanged.",
+  "UFS @1d84000 regs, IRQ 265 and iommu stream 0x60 were re-checked against the YLP FDT and are unchanged; the ufs node stays disabled in dts.",
+  "YLP userdata geometry 6057984..124466639 (4 KiB LBA) differs from wuji (5661992..61390842); wuji UFS patch scripts cannot be used unchanged.",
 ]
 completion = [
   "VerifiedRoot and APFS data container mount from the YLP UFS on hardware.",
@@ -148,7 +151,7 @@ limits = [
   "Not started.",
 ]
 next_action = [
-  "Update scripts/ylp_ufs* and patch scripts to the YLP LBA range.",
+  "Port scripts/ylp_ufs* and patch scripts to the YLP LBA range.",
 ]
 
 [[area]]
@@ -167,7 +170,7 @@ procedure = [
   "Bring up the framebuffer at the splash region, then adapt the DPU/NativeMetal scanout path for the 3200x2136 panel.",
 ]
 findings = [
-  "Panel timings appear in the reference DTB; the actual YLP panel selection still needs to be confirmed from the device.",
+  "YLP panel identified from the live FDT: qcom,mdss_dsi_170_570_13p25_cphy_video_ver_000 \"170_570 13p25 3200 x 2136 project_T174BJ320\", per-link timing 1600x2136, topology 2.2.2 dual DSI C-PHY, DSC v1.2 8 bpp / 8 bpc slice 800x8, 120 Hz default, dfps 120/165/144/90/60/48/30, reset GPIO11, ESD/TE check GPIO86.",
 ]
 completion = [
   "Framebuffer and scanout work on YLP at native resolution.",
@@ -176,7 +179,7 @@ limits = [
   "Not started.",
 ]
 next_action = [
-  "Identify the YLP panel/timing nodes in fdt.dtb and write the display section of dts/ylp.dts.",
+  "Write the YLP display driver/UEFI GOP path from the verified panel node; no display node is enabled in dts yet.",
 ]
 
 [[area]]
@@ -195,7 +198,8 @@ procedure = [
   "Read the touch and key nodes from fdt.dtb, port QcomGeniSpi/touch driver code and verify tap and button input on iPadOS.",
 ]
 findings = [
-  "Touch driver details need confirmation; reference CANOE DTB includes multiple touch and display variants.",
+  "YLP touch is /soc/qcom,qupv3_1_geni_se@ac0000/spi@a88000/honor_thp@0 (honor,thp, 20 MHz SPI, IRQ GPIO158, reset GPIO13, CS GPIO43, range 2136x3200, pen supported).",
+  "The shared DTSI QUPv3 block now points at 0xac0000/0xa88000, but the copied ylp_input_hw.cpp still hard-codes wuji QUP4/SE19 (0x1a80000).",
 ]
 completion = [
   "Touch and hardware keys work under UniXNU on YLP.",
@@ -204,7 +208,7 @@ limits = [
   "Not started.",
 ]
 next_action = [
-  "Dump the YLP touch node properties (compatible, reg, spi max-frequency, interrupts) from fdt.dtb.",
+  "Port ylp_input_hw.cpp and the touch protocol code to the YLP qupv3_1 SE and honor,thp node before enabling any touch driver.",
 ]
 
 [[area]]
@@ -249,7 +253,7 @@ procedure = [
   "Port WLAN/BT device tree nodes and user-space scripts from wuji, then verify scan and association on YLP.",
 ]
 findings = [
-  "Exact WCN sub-model and board data are not yet confirmed from YLP sysfs.",
+  "WLAN/BT are qcom,cnss-peach@b0000000 (supported-ids 0x110e, PCI 17cb:110e) per the live FDT; the dts wlan/bluetooth ADT nodes remain for export and no connectivity driver has been tested.",
 ]
 completion = [
   "Wi-Fi and Bluetooth initialise and function on YLP.",
@@ -258,7 +262,7 @@ limits = [
   "Not started.",
 ]
 next_action = [
-  "Confirm WCN model from /sys and FDT, then write the connectivity part of dts/ylp.dts.",
+  "Confirm the exact WCN sub-model from YLP sysfs/vendor files and align ylp_wifi_*/ylp_bt* code with cnss-peach 0x110e.",
 ]
 
 [[area]]
@@ -276,7 +280,7 @@ procedure = [
   "Adapt ADSP and codec nodes, then build an audio test path.",
 ]
 findings = [
-  "Audio has not been investigated beyond the FDT presence.",
+  "Only the adspslpi carveout (0xa1400000+0x8980000) is recorded in dts/ylp.dts; the wuji-derived audio codec drivers are unverified on YLP.",
 ]
 completion = [
   "Speaker output works on YLP.",
@@ -285,7 +289,7 @@ limits = [
   "Not started.",
 ]
 next_action = [
-  "List audio/codec nodes in fdt.dtb and compare with the wuji audio scripts.",
+  "List the audio/codec nodes in ylp-fdt.dtb and compare them with the copied wuji audio scripts.",
 ]
 
 [[area]]
@@ -303,7 +307,7 @@ procedure = [
   "Port PMIC and charger nodes, enable battery monitoring and the idle path.",
 ]
 findings = [
-  "Not started.",
+  "PMIC nodes pmk8850/pmh0101/pmh0110 appear in the FDT and board notes; the SPMI arbiter in sm8850.dtsi is still the wuji-derived description and no YLP PMIC probe has been tried.",
 ]
 completion = [
   "Battery and charger readings work on YLP.",
@@ -312,7 +316,7 @@ limits = [
   "Not started.",
 ]
 next_action = [
-  "Enumerate PMIC, charger and battery nodes from fdt.dtb.",
+  "Verify the SPMI PMIC nodes in ylp-fdt.dtb and rewrite the power section of dts/ylp.dts.",
 ]
 
 [[area]]

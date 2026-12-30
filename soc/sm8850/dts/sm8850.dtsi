@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: BSD-3-Clause
-// SM8850 (canoe) shared resources. Values are copied from the stock TB324ZC vendor DTB
-// "Qualcomm Technologies, Inc. Canoe v2 SoC" (vendor_boot_a DTB index 8, msm-id <0x294 0x20000>,
-// ZUXOS 2.0.10.262). Interrupt specifiers use the vendor 3-cell GICv3 format.
+// SM8850 (canoe) shared resources for YLP-W00. Values originally came from the TB324ZC
+// vendor DTB and were re-checked against the live YLP FDT (docs/hardware/ylp-fdt.dtb):
+// GIC @0x17000000, arch timer 19.2 MHz, UFS @0x1d84000, GPU @0x3d00000 (chipid 0x44050a01),
+// TLMM @0xf000000, APPS SMMU @0x15000000 and QUPv3_1 @0xac0000 match. Interrupt specifiers
+// use the vendor 3-cell GICv3 format.
 / {
     compatible = "qcom,canoe", "qcom,sm8850";
     #address-cells = <2>;
@@ -53,9 +55,10 @@
             redistributor-stride = <0 0x40000>;
         };
 
-        // Vendor DT: reg <0 0x0f000000 0 0x202000>. Live finding: the register block starts at
-        // 0x0f100000 and reading 0x0f000000 hangs and resets. The size keeps the vendor end
-        // address 0x0f202000 and is not measured.
+        // YLP FDT: pinctrl@f000000 reg <0 0xf000000 0 0x202000>, GIC SPI 208. The wuji port
+        // noted a hang/reset when reading 0xf000000 directly and moved the block to 0xf100000;
+        // that behaviour has not been re-measured on YLP, so the wuji workaround is kept and
+        // this node stays disabled until the port probes it.
         tlmm: pinctrl@f100000 {
             compatible = "qcom,canoe-tlmm";
             reg = <0 0x0f100000 0 0x102000>;
@@ -128,19 +131,21 @@
             status = "disabled";
         };
 
-        qupv3_4: geniqup@1ac0000 {
+        // YLP live FDT: /soc/qcom,qupv3_1_geni_se@ac0000 (reg 0xac0000+0x2000) with child
+        // spi@a88000 (reg 0xa88000+0x4000, GENI IRQ 830) that hosts the honor,thp touch node.
+        // This replaces the wuji TB324ZC QUPv3_4 / SE19 (0x1a80000) layout.
+        qupv3_1: geniqup@ac0000 {
             compatible = "qcom,geni-se-qup";
-            reg = <0 0x1ac0000 0 0x2000>;
+            reg = <0 0xac0000 0 0x2000>;
             #address-cells = <2>;
             #size-cells = <2>;
             ranges;
             status = "disabled";
 
-            // QUP SE19
-            spi19: spi@1a80000 {
+            spi_touch: spi@a88000 {
                 compatible = "qcom,spi-geni";
-                reg = <0 0x1a80000 0 0x4000>;
-                interrupts = <0 856 4>;
+                reg = <0 0xa88000 0 0x4000>;
+                interrupts = <0 830 4>;
                 #address-cells = <1>;
                 #size-cells = <0>;
                 status = "disabled";
