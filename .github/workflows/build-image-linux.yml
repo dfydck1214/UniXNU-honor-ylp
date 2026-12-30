@@ -226,6 +226,45 @@ jobs:
 
           PATCH
 
+      - name: Patch fileset RELEASE reference builder for the Linux host toolchain
+        run: |
+          set -euo pipefail
+          git -C UniXNU apply - <<'PATCH'
+          diff --git a/scripts/build-fileset-release-reference.py b/scripts/build-fileset-release-reference.py
+          index 2e87000..565cb74 100644
+          --- a/scripts/build-fileset-release-reference.py
+          +++ b/scripts/build-fileset-release-reference.py
+          @@ -124,6 +124,20 @@ def main():
+                   (output/'source-sha256.json').write_text(json.dumps(manifest,indent=2)+'\n')
+               env = dict(os.environ, KERNEL_SDKROOT=str(sdk),
+                          XNU_AVAILABILITY_PL=str(sdk/'usr/local/libexec/availability.pl'))
+          +    # A Linux host compiles xnu's SETUP tools with the distribution compiler; mirror what
+          +    # scripts/build-xnu-4k-baseline.sh exports there (host compiler wrapper, migcom, and the host
+          +    # make variables macOS makefiles otherwise read from sysctl).
+          +    host_args = []
+          +    if os.uname().sysname == 'Linux':
+          +        clt = os.environ.get('CLT_PREFIX')
+          +        if not clt:
+          +            raise SystemExit('CLT_PREFIX is not set; run inside the Linux kernel build')
+          +        env.update(PLATFORM='iPhoneOS', HOST_CC=clt + '/bin/xnu-host-cc', MIGCOM=clt + '/libexec/migcom')
+          +        jobs = os.cpu_count() or 1
+          +        host_args = ['TIGHTBEAMC=tightbeamc-not-supported', 'BUILD_DSYM=0',
+          +                     'MEMORY_SIZE=' + str(os.sysconf('SC_PHYS_PAGES') * os.sysconf('SC_PAGE_SIZE')),
+          +                     'SYSCTL_HW_PHYSICALCPU=' + str(jobs), 'SYSCTL_HW_LOGICALCPU=' + str(jobs),
+          +                     'LD_KERNEL_LIBS=' + str(sdk / 'usr/local/lib/kernel/libcc_kext.a')]
+               flags = '-Wno-reserved-identifier -Wno-pre-c11-compat -Wno-missing-designated-field-initializers -Wno-suggest-override -Wno-unnecessary-virtual-specifier -Wno-suggest-destructor-override -Wno-ms-bitfield-padding -DXNU_NATIVE_PAN=1 -DXNU_SOURCE_CORECRYPTO14=1 -DXNU_BOOT_PROGRESS=0'
+               args = ['make','-C',str(source),'build','SDKROOT=iphoneos',
+                   'ARCH_CONFIGS=ARM64','MACHINE_CONFIGS=BCM2837','KERNEL_CONFIGS=RELEASE',
+          @@ -141,6 +155,7 @@ def main():
+                                                   *map(str,archives),*(f'-Wl,-force_load,{p}' for p in forced)]),
+                   'XNU_EXTERNAL_KERNEL_ARCHIVES='+' '.join(map(str,archives+forced)),
+                   f'OBJROOT={output}/{mode}-obj',f'SYMROOT={output}/{mode}-sym',f'DSTROOT={output}/{mode}-dst']
+          +    args += host_args
+               (output/f'{mode}-command.json').write_text(json.dumps(args,indent=2)+'\n')
+               with (output/f'{mode}-build.log').open('w') as log:
+                   result = subprocess.run(args,cwd=root,env=env,stdout=log,stderr=subprocess.STDOUT)
+          PATCH
+
       - name: Checkout YLP UEFI platform (dfydck1214/uefi-ylp)
         uses: actions/checkout@v4
         with:
