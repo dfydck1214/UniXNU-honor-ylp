@@ -1570,3 +1570,95 @@ ylp_audio_cmd(const char *arg)
 	ylp_usb_log("\r\n%s\r\n", line);
 	return rc;
 }
+
+/* ---- Kernel-link helpers for the YLP bring-up build ------------------------
+ * The Linux cctools ld64 ignores the arm64 libcc_kext.a when it links the
+ * arm64e kernel, so compiler-rt builtins and the LLVM profile runtime that
+ * OSKext.cpo still references have no provider there. Supply the one 128-bit
+ * helper this file itself calls and zero-return profile hooks: the reference
+ * kernel never runs kext PGO collection. The assembly labels are the exact
+ * Mach-O names (the compiler's own C names carry the leading underscore).
+ */
+extern "C" __uint128_t ylp_kernel_udivti3(__uint128_t n, __uint128_t d) __asm__("___udivti3");
+extern "C" uint64_t ylp_kernel_profile_size(
+	const char *DataBegin, const char *DataEnd,
+	const char *CountersBegin, const char *CountersEnd,
+	const char *BitmapBegin, const char *BitmapEnd,
+	const char *NamesBegin, const char *NamesEnd,
+	const char *VTableBegin, const char *VTableEnd,
+	const char *VNamesBegin, const char *VNamesEnd)
+	__asm__("___llvm_profile_get_size_for_buffer_internal");
+extern "C" int ylp_kernel_profile_write(
+	char *Buffer,
+	const char *DataBegin, const char *DataEnd,
+	const char *CountersBegin, const char *CountersEnd,
+	const char *BitmapBegin, const char *BitmapEnd,
+	const char *NamesBegin, const char *NamesEnd)
+	__asm__("___llvm_profile_write_buffer_internal");
+
+extern "C" __uint128_t
+ylp_kernel_udivti3(__uint128_t n, __uint128_t d) __asm__("___udivti3")
+{
+	if (d == 0) {
+		return 0;
+	}
+	int nbits = 0;
+	int dbits = 0;
+	for (__uint128_t x = n; x; x >>= 1) {
+		nbits++;
+	}
+	for (__uint128_t x = d; x; x >>= 1) {
+		dbits++;
+	}
+	if (nbits < dbits) {
+		return 0;
+	}
+	int shift = nbits - dbits;
+	__uint128_t q = 0;
+	__uint128_t dd = d << shift;
+	while (shift >= 0) {
+		if (n >= dd) {
+			n -= dd;
+			q |= (__uint128_t)1 << shift;
+		}
+		dd >>= 1;
+		shift--;
+	}
+	return q;
+}
+
+extern "C" uint64_t
+ylp_kernel_profile_size(
+	const char *DataBegin, const char *DataEnd,
+	const char *CountersBegin, const char *CountersEnd,
+	const char *BitmapBegin, const char *BitmapEnd,
+	const char *NamesBegin, const char *NamesEnd,
+	const char *VTableBegin, const char *VTableEnd,
+	const char *VNamesBegin, const char *VNamesEnd)
+	__asm__("___llvm_profile_get_size_for_buffer_internal")
+{
+	(void)DataBegin; (void)DataEnd;
+	(void)CountersBegin; (void)CountersEnd;
+	(void)BitmapBegin; (void)BitmapEnd;
+	(void)NamesBegin; (void)NamesEnd;
+	(void)VTableBegin; (void)VTableEnd;
+	(void)VNamesBegin; (void)VNamesEnd;
+	return 0;
+}
+
+extern "C" int
+ylp_kernel_profile_write(
+	char *Buffer,
+	const char *DataBegin, const char *DataEnd,
+	const char *CountersBegin, const char *CountersEnd,
+	const char *BitmapBegin, const char *BitmapEnd,
+	const char *NamesBegin, const char *NamesEnd)
+	__asm__("___llvm_profile_write_buffer_internal")
+{
+	(void)Buffer;
+	(void)DataBegin; (void)DataEnd;
+	(void)CountersBegin; (void)CountersEnd;
+	(void)BitmapBegin; (void)BitmapEnd;
+	(void)NamesBegin; (void)NamesEnd;
+	return 0;
+}
