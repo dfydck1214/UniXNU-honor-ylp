@@ -49,6 +49,7 @@ findings = [
   "Linux image run 52759962307 (d7475ed) passed archive-08 and failed in archive-09 build-fileset-release-reference.py: its RELEASE LTO xnu build reads macOS host metrics (MAKEJOBS via Makefile sysctl hw.physicalcpu/hw.logicalcpu, MEMORY_SIZE via MakeInc.top sysctl hw.memsize, HOST_OS_VERSION via sw_vers), and on Linux the missing binaries leave MEMORY_SIZE empty, producing the arithmetic expression error and MakeInc.cmd:575 'invalid second argument to wordlist function: empty value'. build-image-linux.yml now installs a /usr/sbin/sysctl shim (hw.physicalcpu/hw.logicalcpu 4, hw.memsize 4294967296, other keys forwarded to sysctl.real) and a /usr/local/bin/sw_vers shim printing 26.0 in the image job.",
   "Linux image run 52762287425 (bff39c2) passed archive-08 and failed in archive-09 build-fileset-release-reference.py: its make invocation lacked the Linux host-toolchain settings build-xnu-4k-baseline.sh exports (PLATFORM=iPhoneOS, HOST_CC=$CLT_PREFIX/bin/xnu-host-cc, MIGCOM, MEMORY_SIZE, SYSCTL_HW_PHYSICALCPU/LOGICALCPU, LD_KERNEL_LIBS), so xnu SETUP host tools were built by the cross clang wrapper against the fakeroot SDK and failed with stdio.h/libc.h not found. build-image-linux.yml now applies an inline patch after the kernel-environment step that adds those values to the fileset reference builder on Linux.",
   "Linux image run 52765720704 (23fe0cad) got past the earlier archive failures: with the host-toolchain settings in place the fileset RELEASE reference build compiled and linked, then failed while collecting defined symbols, where `xcrun nm -gUj` resolves on Linux to the cctools nm built without LTO support and returned exit 1 on the LTO objects of that pass (captured stderr was dropped). The inline patch now uses llvm-nm there and prints nm's stderr on failure.",
+  "Linux image run 52768742040 (e621084) failed in archive-09 build-fileset-release-reference.py at its LTO link: the Linux host toolchain builds cctools-port ld64 with --disable-lto-support (setup-toolchain.py), so ld64 ignores the LLVM bitcode objects of the BUILD_LTO=1 pass ('unknown-unsupported file format 0xDE 0xC0 0x17 0x0B') and never writes the -object_path_lto output justlto.o; the symbol pass then fails with justlto.o: No such file or directory. board.toml now runs build-fileset-release-reference.py --tree . without --lto, so the builder takes its snapshot path (BUILD_LTO=0, link.filelist) and produces the same build/xnu/fileset-reference/mach.release.bcm2837.unstripped.noctf that the profile's prelink --fileset-reference names.",
 ]
 completion = [
   "porting-record check passes in CI with every required area present and all declared components assigned.",
@@ -95,6 +96,7 @@ findings = [
   "Third run 52712836092 succeeded: artifact ylp-uefi-fd contains Build/ylpPkg/DEBUG_CLANGPDB/FV/SILICIUM_UEFI.fd at 3,145,728 bytes (0x300000) with FVMAIN [99%Full] 3,620,864 used 3,619,096 and FVMAIN_COMPACT [21%Full] 3,145,728 used 690,584. The FD fits exactly FD_BASE 0xC6900000 / FD_SIZE 0x300000; see docs/hardware/uefi-build.md.",
   "board.toml [os_overrides.\"ipados-27.0.1-24A446\"] removes payload.skip_setup_tool and payload.runtime for the bring-up image, so bootimg packs SILICIUM_UEFI.fd with the compiled dts/ylp.dts device tree (append_dtb) and the kernel-only 176 MiB payload.img as ramdisk; 8 GiB owned_memory_size stays as in the wuji baseline for now.",
   "boot_a and boot_b were captured on 2026-12-30 (sde27/sde68, 100,663,296 bytes each, identical sha256 b4cd5d423caef2f2ef811c09711be9a0549c36e3d93b815721a62445e78f4746); the stock image is an Android boot header v4 (kernel 41,441,792 bytes, no ramdisk, empty cmdline) and is kept locally as the fastboot restore baseline.",
+  "board.toml: the kernel archives entry build-fileset-reference.py lost its --lto option so the fileset RELEASE reference can be linked on the Linux host, whose cctools-port ld64 is built without LTO support; the snapshot reference is written to the same path. No firmware behavior change.",
 ]
 completion = [
   "A YLP UEFI FD builds and boots to the UEFI menu and DarwinBoot handoff on hardware.",
@@ -187,6 +189,7 @@ findings = [
   "board.toml [firmware].packages no longer lists the non-existent Silicium-ACPI/Platforms/Honor path so the EDK2 build can resolve PACKAGES_PATH; this does not touch the userdata LBA range.",
   "board.toml [os_overrides.\"ipados-27.0.1-24A446\"] disables payload.runtime (and payload.skip_setup_tool) for the bring-up image, so no APFS/UFS userspace is built yet; the userdata geometry is unchanged.",
   "YLP display/input scripts carried Wuji-length mangled vtable names after the rename (scripts/build-gop-legacy-display-27.py __ZTV16YlpAccelService/__ZTV15YlpGyroService/__ZTV22YlpOrientationService, scripts/build-gop-legacy-display.py 12YlpHidInput), so object_vtable raised StopIteration in archive-08; the prefixes now match the 15/14/21/11-char Ylp class names. No storage behavior change.",
+  "board.toml: the kernel archives entry build-fileset-reference.py lost its --lto option so the fileset RELEASE reference can be linked on the Linux host, whose cctools-port ld64 is built without LTO support; the snapshot reference is written to the same path. No storage behavior change.",
 ]
 completion = [
   "VerifiedRoot and APFS data container mount from the YLP UFS on hardware.",
@@ -391,6 +394,7 @@ findings = [
   "Package workflow cannot run for YLP yet: no UEFI checkout in package.yml and template placeholders remain.",
   "board.toml [firmware].packages dropped {uefi}/Silicium-ACPI/Platforms/Honor after EDK2 error 000E; the new build-uefi workflow is not the package workflow yet.",
   "build-image-linux.yml runs defconfig/kernel/firmware/payload/bootimg on ubuntu-latest and publishes boot.img parts to the private artifacts repository; package.yml is still the untouched template and the release manifest is not produced yet.",
+  "board.toml: the kernel archives entry build-fileset-reference.py lost its --lto option so the fileset RELEASE reference can be linked on the Linux host, whose cctools-port ld64 is built without LTO support; the snapshot reference is written to the same path. No packaging behavior change.",
 ]
 completion = [
   "GitHub Actions produces boot.img, payload.img and kernel.macho for YLP.",

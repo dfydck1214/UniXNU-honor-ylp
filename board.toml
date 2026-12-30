@@ -34,7 +34,7 @@ archives = [
   "component:SoftwareAES",
   "component:AppleKeyStoreState",
   "build-gop-legacy-display-27.py",
-  "build-fileset-release-reference.py --tree . --lto",
+  "build-fileset-release-reference.py --tree .",
 ]
 
 [device_tree]
