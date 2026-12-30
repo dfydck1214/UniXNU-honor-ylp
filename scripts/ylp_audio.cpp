@@ -1597,7 +1597,7 @@ extern "C" int ylp_kernel_profile_write(
 	__asm__("___llvm_profile_write_buffer_internal");
 
 extern "C" __uint128_t
-ylp_kernel_udivti3(__uint128_t n, __uint128_t d) __asm__("___udivti3")
+ylp_kernel_udivti3(__uint128_t n, __uint128_t d)
 {
 	if (d == 0) {
 		return 0;
@@ -1635,7 +1635,6 @@ ylp_kernel_profile_size(
 	const char *NamesBegin, const char *NamesEnd,
 	const char *VTableBegin, const char *VTableEnd,
 	const char *VNamesBegin, const char *VNamesEnd)
-	__asm__("___llvm_profile_get_size_for_buffer_internal")
 {
 	(void)DataBegin; (void)DataEnd;
 	(void)CountersBegin; (void)CountersEnd;
@@ -1653,7 +1652,6 @@ ylp_kernel_profile_write(
 	const char *CountersBegin, const char *CountersEnd,
 	const char *BitmapBegin, const char *BitmapEnd,
 	const char *NamesBegin, const char *NamesEnd)
-	__asm__("___llvm_profile_write_buffer_internal")
 {
 	(void)Buffer;
 	(void)DataBegin; (void)DataEnd;
