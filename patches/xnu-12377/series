@@ -28,3 +28,4 @@
 0026-ylp-webkit-mig-trace.patch
 0027-ylp-ipados-vm-swap-postmount.patch
 0028-ylp-bootstrap-8g-and-vmm-hide.patch
+0029-arm64-cswitch-dit-encoding.patch

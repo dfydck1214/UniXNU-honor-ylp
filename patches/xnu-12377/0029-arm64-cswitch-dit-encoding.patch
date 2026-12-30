@@ -1,0 +1,28 @@
+arm64: cswitch: spell DIT with its system-register encoding
+
+The upstream LLVM AArch64 assembler (used by the Linux validation
+toolchain) rejects Apple's "DIT" alias in mrs/msr even though the
+encoding is architectural. Use the generic S3_3_C4_C2_5 name, which
+is the same instruction; Apple clang accepts it as well.
+
+diff --git a/osfmk/arm64/cswitch.s b/osfmk/arm64/cswitch.s
+--- a/osfmk/arm64/cswitch.s
++++ b/osfmk/arm64/cswitch.s
+@@ -75,7 +75,7 @@
+ 	strb	w$1, [$0, SS64_KERNEL_TCO]
+ #endif //HAS_MTE
+ #if __ARM_ARCH_8_4__
+-	mrs		x$1, DIT
++	mrs		x$1, S3_3_C4_C2_5
+ 	lsr     x$1, x$1, #0 + PSR64_DIT_SHIFT
+ 	strb	w$1, [$0, SS64_KERNEL_DIT]
+ #endif //__ARM_ARCH_8_4__
+@@ -149,7 +149,7 @@
+ #if __ARM_ARCH_8_4__
+ 	ldrb	w$1, [$0, SS64_KERNEL_DIT]
+ 	lsl     x$1, x$1, #0 + PSR64_DIT_SHIFT
+-	msr		DIT, x$1
++	msr		S3_3_C4_C2_5, x$1
+ #endif //__ARM_ARCH_8_4__
+ 
+ 	ldr		d8,	[$0, NS64_KERNEL_D8]
