@@ -26,7 +26,8 @@ Device serial numbers are redacted.
 | `partitions.txt` | `sgdisk -p` output for GPT disks | Partition table dump, timestamps and names as printed by the tool. |
 | `by-name.txt` | `/dev/block/by-name` listing | Partition name to block device mapping. |
 | `ylp-fdt.dtb` | `/sys/firmware/fdt` | Raw flattened device tree (950,193 bytes), untouched. |
-| `firmware.md` | Live partition captures via temporary root | Sizes and SHA-256 of `xbl_config`, `dtbo`, `vendor_boot` (A/B identical); images kept offline. |
+| `firmware.md` | Live partition captures via temporary root | Sizes and SHA-256 of `xbl_config`, `dtbo`, `vendor_boot`, `xbl` and `uefi` (A/B identical); images kept offline. |
+| `uefi-build.md` | CI build log (`build-uefi` run 52712836092) | First host-verified YLP UEFI FD: 3 MiB `SILICIUM_UEFI.fd`, FD_BASE 0xC6900000 / FD_SIZE 0x300000. |
 
 ## FDT notes (from `ylp-fdt.dtb`)
 

@@ -43,7 +43,10 @@ next_action = [
 
 [[area]]
 id = "firmware"
-status = "planned"
+status = "host-verified"
+evidence = [
+  { kind = "host", reference = "docs/hardware/uefi-build.md", result = "build-uefi run 52712836092 built SILICIUM_UEFI.fd (3,145,728 bytes); artifact ylp-uefi-fd 709,324 bytes", command = "unixnu build firmware -D ../device --uefi ../uefi (workflow build-uefi.yml)", revision = "f649e0b6bc3ea0a55d8582ef88fdc2de149ea956" },
+]
 components = ["DarwinBoot"]
 paths = ["firmware/**", "package/**", "scripts/package.sh", "board.toml"]
 inputs = [
@@ -69,15 +72,17 @@ findings = [
   "RawFiles/SecParti.cfg was copied from Project-Silicium/Device-Binaries (pagani) as the generic Qualcomm partition config; the Panel_ylp_*.xml raw files are only referenced when USE_CUSTOM_DISPLAY_DRIVER == 1 (currently 0) and are not needed for the first build.",
   "dfydck1214/uefi-ylp was forked from K1ym/uefi-wuji (branch wuji) and carries Platforms/Honor/ylpPkg, Resources/Configs/ylp.toml and the five stock DXE blobs in its private artifacts repository dfydck1214/UniXNU-honor-ylp-artifacts (Binaries/ylp); uefi-wuji upstream builds on SM8850 with FD_BASE 0xC6900000 / FD_SIZE 0x300000 and boot image header v4 gzip plus appended DTB.",
   "First firmware build (build-uefi run 52711658287, commit 5304655) cloned UniXNU, uefi-ylp and mu_basecore, installed the stock blobs, then EDK2 failed with error 000E on the missing PACKAGES_PATH entry Silicium-ACPI/Platforms/Honor; the other package paths (uefi, Platforms/Honor, Silicon/Qualcomm, Silicon/Silicium, Silicium-ACPI/Silicon/Qualcomm) all exist.",
+  "Second failure (run 52712120613) was GenSec ERROR 0001 writing the FFS object for EnvDxeEnhanced: the generated INF used BASE_NAME = \"EnvDxeEnhanced\" with quotes, so EDK2 kept the quotes in the FFS directory name. The INF template in firmware/mu-silicium/make-binaries-ylp.py now writes unquoted BASE_NAME like the stock Device-Binaries INFs, and the artifacts repo was refreshed to commit e67b65a7.",
+  "Third run 52712836092 succeeded: artifact ylp-uefi-fd contains Build/ylpPkg/DEBUG_CLANGPDB/FV/SILICIUM_UEFI.fd at 3,145,728 bytes (0x300000) with FVMAIN [99%Full] 3,620,864 used 3,619,096 and FVMAIN_COMPACT [21%Full] 3,145,728 used 690,584. The FD fits exactly FD_BASE 0xC6900000 / FD_SIZE 0x300000; see docs/hardware/uefi-build.md.",
 ]
 completion = [
   "A YLP UEFI FD builds and boots to the UEFI menu and DarwinBoot handoff on hardware.",
 ]
 limits = [
-  "UEFI repository, platform package, DXEs and boot images are all pending.",
+  "The UEFI FD is host-verified only (artifact ylp-uefi-fd, 709,324 bytes zipped); it has not been flashed or booted on the tablet yet. Boot images and the kernel build are still pending.",
 ]
 next_action = [
-  "Run the build-uefi workflow (UniXNU ./unixnu build firmware -D ../device --uefi ../uefi with the uefi-ylp fork and Binaries/ylp from the private artifacts repo), fix the EDK2 build errors, then wire the resulting FD into bootimg and .github/workflows/package.yml.",
+  "Wrap the built SILICIUM_UEFI.fd into the payload/boot image (build-ipados27.yml steps kernel payload), then run it from fastboot on YLP and check the UEFI menu + DarwinBoot handoff on the 3200x2136 panel.",
 ]
 
 [[area]]
