@@ -1,5 +1,6 @@
 #
-# Lenovo Legion Y700 Ylp (TB324ZC, SM8850). FD = stock UEFI_FD region of xbl_config.
+# Honor MagicPad 3 Pro 13.3 YLP-W00 (SM8850P, Canoe). FD = UEFI_FD region of xbl_config.
+# base 0xC6800000 (4 MiB reserved), 3 MiB image -> 0xC6900000..0xC9900000 (xbl_config memory map).
 #
 [boot_shim]
 requires_kernel_header = true

@@ -1,7 +1,7 @@
   INF MdeModulePkg/Core/Dxe/DxeMain.inf
   INF MdeModulePkg/Universal/PCD/Dxe/Pcd.inf
 
-  INF Binaries/wuji/QcomPkg/Drivers/EnvDxeEnhanced/EnvDxeEnhanced.inf
+  INF Binaries/ylp/QcomPkg/Drivers/EnvDxeEnhanced/EnvDxeEnhanced.inf
 
   INF MdeModulePkg/Universal/ReportStatusCodeRouter/RuntimeDxe/ReportStatusCodeRouterRuntimeDxe.inf
   INF MdeModulePkg/Universal/StatusCodeHandler/RuntimeDxe/StatusCodeHandlerRuntimeDxe.inf
@@ -11,10 +11,10 @@
   INF EmbeddedPkg/MetronomeDxe/MetronomeDxe.inf
   INF ArmPkg/Drivers/TimerDxe/TimerDxe.inf
 
-  INF Binaries/wuji/QcomPkg/Drivers/SmemDxe/SmemDxe.inf
-  INF Binaries/wuji/QcomPkg/Drivers/ChipInfo/ChipInfo.inf
-  INF Binaries/wuji/QcomPkg/Drivers/PlatformInfoDxeDriver/PlatformInfoDxeDriver.inf
-  INF Binaries/wuji/QcomPkg/Drivers/HWIODxeDriver/HWIODxeDriver.inf
+  INF Binaries/ylp/QcomPkg/Drivers/SmemDxe/SmemDxe.inf
+  INF Binaries/ylp/QcomPkg/Drivers/ChipInfo/ChipInfo.inf
+  INF Binaries/ylp/QcomPkg/Drivers/PlatformInfoDxeDriver/PlatformInfoDxeDriver.inf
+  INF Binaries/ylp/QcomPkg/Drivers/HWIODxeDriver/HWIODxeDriver.inf
 
   INF MdeModulePkg/Universal/ResetSystemRuntimeDxe/ResetSystemRuntimeDxe.inf
   INF MdeModulePkg/Universal/Variable/RuntimeDxe/VariableRuntimeDxe.inf

@@ -1,25 +1,26 @@
 ##
 #
-#  Lenovo Legion Y700 Wuji (TB324ZC), Qualcomm SM8850 (Kaanapali). Based on OnePlus infinitiPkg.
+#  Honor MagicPad 3 Pro 13.3 (YLP-W00 / HNYLP-Q), Qualcomm SM8850P (Canoe).
+#  Scaffolded from the wuji / OnePlus infinitiPkg SM8850 baseline.
 #
 #  SPDX-License-Identifier: BSD-2-Clause-Patent
 #
 ##
 
 [Defines]
-  PLATFORM_NAME                  = wuji
+  PLATFORM_NAME                  = ylp
   PLATFORM_GUID                  = 7E2D4C1A-5B8F-4E36-9A2D-0C1F6B3E8D55
   PLATFORM_VERSION               = 0.1
   DSC_SPECIFICATION              = 0x00010005
-  OUTPUT_DIRECTORY               = Build/wujiPkg
+  OUTPUT_DIRECTORY               = Build/ylpPkg
   SUPPORTED_ARCHITECTURES        = AARCH64
   BUILD_TARGETS                  = RELEASE|DEBUG
   SKUID_IDENTIFIER               = DEFAULT
-  FLASH_DEFINITION               = wujiPkg/wuji.fdf
+  FLASH_DEFINITION               = ylpPkg/ylp.fdf
   USE_CUSTOM_DISPLAY_DRIVER      = 0
 
   #
-  # 0 = SM8850-AC (live: soc_id 0x294 rev 2.0, 8 cores)
+  # 0 = SM8850P / Canoe (live YLP FDT: msm-id 0x295, 8 cores 6+2)
   #
   SOC_TYPE                       = 0
 
@@ -40,17 +41,17 @@
   #
   # SMBIOS
   #
-  gSiliciumPkgTokenSpaceGuid.PcdSmbiosSystemManufacturer|"Lenovo"
-  gSiliciumPkgTokenSpaceGuid.PcdSmbiosSystemModel|"Legion Y700 Wuji"
-  gSiliciumPkgTokenSpaceGuid.PcdSmbiosSystemRetailModel|"wuji"
-  gSiliciumPkgTokenSpaceGuid.PcdSmbiosSystemRetailSku|"TB324ZC"
-  gSiliciumPkgTokenSpaceGuid.PcdSmbiosSystemBoardModel|"wuji_prc_consumer_5G"
+  gSiliciumPkgTokenSpaceGuid.PcdSmbiosSystemManufacturer|"HONOR"
+  gSiliciumPkgTokenSpaceGuid.PcdSmbiosSystemModel|"MagicPad 3 Pro 13.3"
+  gSiliciumPkgTokenSpaceGuid.PcdSmbiosSystemRetailModel|"YLP"
+  gSiliciumPkgTokenSpaceGuid.PcdSmbiosSystemRetailSku|"YLP-W00"
+  gSiliciumPkgTokenSpaceGuid.PcdSmbiosSystemBoardModel|"YLP"
 
   #
-  # Simple Frame Buffer (RM693A0 Tianma, 1600x2560 portrait, Display_Reserved)
+  # Simple Frame Buffer (YLP 13.3" 3200x2136 panel; Full HD / contrast values unchanged)
   #
-  gSiliciumPkgTokenSpaceGuid.PcdFrameBufferWidth|1600
-  gSiliciumPkgTokenSpaceGuid.PcdFrameBufferHeight|2560
+  gSiliciumPkgTokenSpaceGuid.PcdFrameBufferWidth|3200
+  gSiliciumPkgTokenSpaceGuid.PcdFrameBufferHeight|2136
   gSiliciumPkgTokenSpaceGuid.PcdFrameBufferColorDepth|32
 
   #
@@ -61,18 +62,18 @@
   #
   # UniXNU device model (AdvancedLogDxe export file names)
   #
-  gUniXNUPkgTokenSpaceGuid.PcdUniXNUDeviceModel|"wuji"
+  gUniXNUPkgTokenSpaceGuid.PcdUniXNUDeviceModel|"ylp"
 
 [LibraryClasses]
   #
   # Memory Libraries
   #
-  MemoryMapLib|wujiPkg/Library/MemoryMapLib/MemoryMapLib.inf
+  MemoryMapLib|ylpPkg/Library/MemoryMapLib/MemoryMapLib.inf
 
   #
   # QCOM Libraries
   #
-  ConfigurationMapLib|wujiPkg/Library/ConfigurationMapLib/ConfigurationMapLib.inf
+  ConfigurationMapLib|ylpPkg/Library/ConfigurationMapLib/ConfigurationMapLib.inf
 
   #
   # UniXNU
