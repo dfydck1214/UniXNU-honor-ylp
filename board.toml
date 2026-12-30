@@ -71,7 +71,7 @@ kernel_compression = "none"
 
 [payload]
 volume = "YLP"
-size_mib = 176
+size_mib = 92
 loader = "firmware"
 title = "UniXNU"
 timeout = 3
