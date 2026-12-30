@@ -113,30 +113,20 @@ jobs:
           token: ${{ secrets.ARTIFACTS_TOKEN }}
           path: artifacts
 
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.13"
-
       - name: Restore Linux cross toolchain cache
         uses: actions/cache@v4
         with:
           path: /home/runner/unixnu-toolchain
           key: unixnu-linux-toolchain-v1-${{ hashFiles('UniXNU/scripts/linux/setup-toolchain.py', 'UniXNU/scripts/linux/llvm-xnu-builtin-type.patch') }}
 
-      - name: Install Linux cross toolchain if missing
-        run: |
-          set -euo pipefail
-          if [ ! -x "$UNIXNU_TOOLCHAIN/llvm/bin/clang" ] || [ ! -x "$UNIXNU_TOOLCHAIN/bin/lzfse" ]; then
-            sudo -E python3 UniXNU/scripts/linux/setup-toolchain.py "$UNIXNU_TOOLCHAIN" -j "$(nproc)"
-          fi
-          df -h "$GITHUB_WORKSPACE"
-
-      - name: Install EDK2 host tools and expose LLVM binaries
+      - name: Install Linux cross toolchain and EDK2 host tools
         run: |
           set -euo pipefail
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends acpica-tools nasm llvm lld clang
-          llvm_dir=$(ls -d /usr/lib/llvm-*/bin | sort -V | tail -n 1)
+          sudo apt-get install -y --no-install-recommends llvm llvm-dev clang lld acpica-tools nasm
+          llvm_config=$(command -v llvm-config || ls /usr/lib/llvm-*/bin/llvm-config | sort -V | tail -n 1)
+          sudo -E python3 UniXNU/scripts/linux/setup-toolchain.py "$UNIXNU_TOOLCHAIN" -j "$(nproc)" --llvm-config "$llvm_config"
+          llvm_dir=$(dirname "$(readlink -f "$llvm_config")")
           for t in "$llvm_dir"/*; do
             n=$(basename "$t")
             if [ ! -e "/usr/local/bin/$n" ]; then sudo ln -s "$t" "/usr/local/bin/$n"; fi
@@ -144,6 +134,7 @@ jobs:
           for t in clang lld-link llvm-lib llvm-rc llvm-objcopy llvm-nm dtc fdtput fdtget mformat mcopy; do
             command -v "$t" >/dev/null || { echo "missing host tool: $t"; exit 1; }
           done
+          df -h "$GITHUB_WORKSPACE"
 
       - name: Stage YLP binary modules into the UEFI tree
         run: |
