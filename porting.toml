@@ -63,6 +63,8 @@ findings = [
   "FD geometry from the xbl_config memory map: kUEFI_FD 0xC6800000 + 0x400000, so the 3 MiB image uses base 0xC6900000, size 0x300000; kUEFI_Stack 0xC6E0D000 matches ylpPkg PcdCPUCoresStackBase.",
   "ylpPkg was renamed to the Honor identity (PLATFORM_NAME ylp, Build/ylpPkg, SMBIOS HONOR / MagicPad 3 Pro 13.3 / YLP / YLP-W00, SimpleFb 3200x2136, Binaries/ylp references).",
   "Stock DXE modules were extracted locally to tablet-info/firmware/uefi_modules (manifest with SHA-256); no firmware build has been attempted for YLP yet.",
+  "Binaries/ylp is now reproducible: firmware/mu-silicium/make-binaries-ylp.py extracts the five modules referenced by Include/*.inc from uefi_a together with their DXE_DEPEX sections and writes INF files using the stock FFS GUIDs (ChipInfo 10E193DF-9966-44E7-B17C-59DD831E20FC, EnvDxeEnhanced 90A49AFD-422F-08AE-9611-E788D3804845, HWIODxeDriver AF9763A2-033B-4109-8E17-56A98D380C92, PlatformInfoDxeDriver B105211B-BBBD-4ADD-A3B0-D1CF4A52154C, SmemDxe F541D663-4A48-40AA-AABF-FF158CCAE34C); the blobs stay local and are not committed.",
+  "RawFiles/SecParti.cfg was copied from Project-Silicium/Device-Binaries (pagani) as the generic Qualcomm partition config; the Panel_ylp_*.xml raw files are only referenced when USE_CUSTOM_DISPLAY_DRIVER == 1 (currently 0) and are not needed for the first build.",
 ]
 completion = [
   "A YLP UEFI FD builds and boots to the UEFI menu and DarwinBoot handoff on hardware.",
@@ -71,7 +73,7 @@ limits = [
   "UEFI repository, platform package, DXEs and boot images are all pending.",
 ]
 next_action = [
-  "Prepare the Binaries/ylp .inf/.depex set for the stock DXE modules extracted from uefi_a, then run the first UEFI FD build against a Mu-Silicium checkout and wire it into package.yml.",
+  "Obtain a Mu-Silicium checkout (uefi-sheng base plus Platforms/Honor/ylpPkg and Resources/Configs/ylp.toml) together with the local Binaries/ylp tree, run the first YLP UEFI FD build with FD_BASE 0xC6900000 and FD_SIZE 0x300000, then wire that build into .github/workflows/package.yml.",
 ]
 
 [[area]]

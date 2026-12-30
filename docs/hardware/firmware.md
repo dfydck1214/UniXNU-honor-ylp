@@ -73,10 +73,29 @@ wuji and baldur trees: `FD_BASE = 0xC6900000`, `FD_SIZE = 0x300000` (base +
 - `vendor_boot` (96 MiB) describes the vendor boot image layout expected by the
   YLP firmware; its header and ramdisk are reference material for the UEFI build.
 
-Next step: parse the captured `xbl_config`/`dtbo`/`vendor_boot` locally to derive
-the FD load geometry (`fd_base`/`fd_size`, boot partition budget, DRAM layout),
-then stand up the YLP UEFI platform package and wire it into
-`.github/workflows/package.yml`.
+## UEFI FD load geometry (xbl_config `qcom,uefimem`)
+
+`xbl_config_a` carries the text register map that names the boot carve-outs.
+The entries that matter for the UEFI build:
+
+| label | address | note |
+|---|---|---|
+| `kUEFI_FD` | `0xC6800000` | 4 MiB reserved region (`0xC6800000`–`0xC6C00000`) |
+| `kUEFI_Stack` | `0xC6E0D000` | stack top at `kSEC_Heap` `0xC6E4D000` |
+| `kFV_Region` | `0xC72D9000` | |
+| `kKernel` | `0xC7800000` | |
+| `kDisplay_Reserved` | `0xFC800000` | splash region, matches `/reserved-memory` |
+
+Same convention as the SM8850 wuji and baldur packages: FD image base
+`0xC6900000` inside the 4 MiB region, `FD_SIZE = 0x300000` (3 MiB). The build
+reads it from the Mu-Silicium config `Resources/Configs/ylp.toml`
+(`[uefi_fd] base`, `size`); `firmware/mu-silicium/ylp.toml` records the same
+values for this device tree.
+
+DTBO (`ro.boot.dtbo_idx=1`): 3 entries; board DTB is entry 2 (`0xe622`, 469033
+bytes, `model = "Honor Technologies, Inc. YLP base on Canoe QRD + ST54L + Pandeiro"`).
+vendor_boot: header v4, page 4096, ramdisk 25675534 bytes (LZ4 legacy frame),
+dtb 4991652 bytes.
 
 ## Stock UEFI partition (`uefi_a` / `uefi_b`)
 
@@ -99,8 +118,30 @@ Notes for the platform package:
 - `ylpPkg/ylp.dsc` now carries Honor identity (`PLATFORM_NAME=ylp`,
   `Build/ylpPkg`, SMBIOS HONOR / MagicPad 3 Pro 13.3 / YLP / YLP-W00 / YLP,
   SimpleFb 3200x2136, `PcdUniXNUDeviceModel=ylp`).
-- includes reference `Binaries/ylp/...`; the `.inf` files for those prebuilt
-  drivers still need to be generated/brought over for the stock modules.
+- `Include/{APRIORI,DXE}.inc` reference five prebuilt drivers under
+  `Binaries/ylp/QcomPkg/Drivers/<name>/<name>.inf`:
+
+  | module | FILE_GUID | depex |
+  |---|---|---:|
+  | ChipInfo | `10E193DF-9966-44E7-B17C-59DD831E20FC` | 36 B |
+  | EnvDxeEnhanced | `90A49AFD-422F-08AE-9611-E788D3804845` | 2 B |
+  | HWIODxeDriver | `AF9763A2-033B-4109-8E17-56A98D380C92` | 18 B |
+  | PlatformInfoDxeDriver | `B105211B-BBBD-4ADD-A3B0-D1CF4A52154C` | 18 B |
+  | SmemDxe | `F541D663-4A48-40AA-AABF-FF158CCAE34C` | 2 B |
+
+- `python3 firmware/mu-silicium/make-binaries-ylp.py --uefi fw_uefi_a.img
+  --out <uefi checkout>/Binaries/ylp [--raw-dir RawFiles]` generates that tree
+  from the stock image: PE32 bytes, the FFS DXE_DEPEX section as `<name>.depex`,
+  and an INF with the stock FFS GUID, `MODULE_TYPE = DXE_DRIVER`,
+  `ENTRY_POINT = EfiEntry` and `[Binaries.AARCH64] DXE_DEPEX|PE32`.
+- `RawFiles/SecParti.cfg` is the generic Qualcomm partition config (copied from
+  Project-Silicium/Device-Binaries, pagani directory); `RawFiles/Panel_ylp_*.xml`
+  are only referenced when `USE_CUSTOM_DISPLAY_DRIVER == 1` (it is 0) and are
+  not needed for the first build.
+- The Mu-Silicium behaviour patches on these stock drivers (ButtonsDxe power
+  key, PmicDxe/SPMI, TzDxeLA, UsbConfigDxe, UsbMsdDxe, UFSDxe) are not applied
+  yet; the Lenovo-Y700 reference sites are kept in
+  `firmware/mu-silicium/wuji-make-binaries-legacy.py`.
 
 ## Reproduction
 
