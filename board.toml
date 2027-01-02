@@ -64,6 +64,9 @@ last_lba = 124466639
 lba_bytes = 4096
 
 [bootimg]
+# Path is relative to ctx.tree (out/<device>/<os>/<cfg>/tree) so that
+# unixnu release can pack the boot image without an explicit --dtb.
+dtb = "../device-tree/hardware.dtb"
 dtb_node = [{ path = "/reserved-memory/splash_region", props = [{ name = "label", type = "s", value = "cont_splash_region" }, { name = "reg", type = "x", value = ["0x0", "0xfc800000", "0x0", "0x2b00000"] }] }]
 
 [bootimg.image]
