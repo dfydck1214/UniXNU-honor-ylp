@@ -338,7 +338,9 @@ jobs:
         env:
           UNIXNU_UNIQUE_CHIP_ID: ${{ secrets.UNIXNU_UNIQUE_CHIP_ID }}
           GITHUB_TOKEN: ${{ github.token }}
-        run: scripts/package.sh --os "${{ inputs.os }}" --uefi ../uefi-ylp
+        # The tracked script is mode 100644, so run it through bash; the file is the upstream
+        # device driver script and is not edited here.
+        run: bash scripts/package.sh --os "${{ inputs.os }}" --uefi ../uefi-ylp
       - name: images
         uses: actions/upload-artifact@v4
         with:

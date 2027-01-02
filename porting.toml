@@ -25,6 +25,7 @@ procedure = [
   "Push to main; .github/workflows/porting-record.yml runs the same check on GitHub runners.",
 ]
 findings = [
+    "package.yml invokes scripts/package.sh through bash: the tracked file mode is 100644, so running it directly on a fresh checkout fails with Permission denied (exit 126); the host line runs the same package.sh on macOS and Linux.",
     "package.yml (configuration area): added a workflow_dispatch input runner (macos-26 default, ubuntu-latest) with runner.os-gated Linux steps (IOGraphics headers, display archive iig patch, arm64e kernel.py profile patch, fileset RELEASE patch, Linux toolchain cache/install, Darwin host metric shims); the macOS brew tools step is gated to runner.os == macOS.",
   "Scaffold remains a renamed wuji tree for scripts, patches and kernel_args; dts/ylp.dts and the shared SM8850 DTSI now carry YLP FDT facts.",
   "dts/ylp.dts was rewritten from docs/hardware/ylp-fdt.dtb (model honor,ylp, 12 GiB two-bank memory, 11 reserved regions from /reserved-memory); soc/sm8850/dts/sm8850.dtsi QUP block now matches YLP's qupv3_1/spi@a88000 instead of the wuji QUP4/SE19 layout.",
@@ -417,6 +418,7 @@ procedure = [
   "Local dry run: python unixnu release -D D:\\UniXNU\\UniXNU-honor-ylp --os 27 --check --no-deps -> check done: 139 patches, configuration ylp_ipados27_defconfig, OS ipados-27.0.1-24A446.",
 ]
 findings = [
+    "package.yml runs scripts/package.sh via bash (the tracked mode is 100644); the ubuntu-latest dispatch reached the package step past all checks and failed only on that Permission denied, which this fixes.",
     "package.yml gained runner=ubuntu-latest: on Linux it applies the same host-toolchain patches as build-image-linux.yml and runs the same scripts/package.sh (unixnu release), so package.manifest.json and the out/ylp/*/* artifacts are produced without a macOS runner.",
   "Package workflow is wired for YLP: no REPLACE/uefi-example placeholder remains; the firmware checkout and artifact paths name dfydck1214/uefi-ylp, the YLP binaries are staged from the private artifacts repository, and the artifact globs point at UniXNU/out/ylp/*/*.",
   "The package workflow has not run on a GitHub macOS runner yet; the same pipeline steps (defconfig/kernel/firmware/payload/bootimg) were exercised on ubuntu-latest by build-image-linux.yml and produced the first 99,631,104-byte boot.img.",
