@@ -6,6 +6,13 @@ name: package
 # dfydck1214/UniXNU-honor-ylp-artifacts repository. The platform seed comes from the
 # repository secret UNIXNU_UNIQUE_CHIP_ID and is baked into the images, so the run's
 # artifacts belong to one device alone: download them, then delete the run.
+#
+# runner = macos-26 uses the native Apple host toolchain (brew). runner = ubuntu-latest
+# applies the same Linux host-toolchain patches as
+# .github/workflows/build-image-linux.yml (profile-aware arm64e kernel environment,
+# fileset pass, display archive iig headers, Darwin host metric shims) and runs the
+# identical scripts/package.sh (unixnu release), so the manifest and images are the
+# same products on either host.
 
 on:
   workflow_dispatch:
@@ -25,6 +32,11 @@ on:
         description: "Upstream UniXNU revision"
         type: string
         default: "0ae5817064e64896e2bdb1b73ec5bbce6d7d68ff"
+      runner:
+        description: "Hosted runner label: macos-26, or ubuntu-latest when no macOS runner is picked up"
+        type: choice
+        options: ["macos-26", "ubuntu-latest"]
+        default: "macos-26"
 
 permissions:
   contents: read
@@ -35,8 +47,11 @@ concurrency:
 
 jobs:
   package:
-    runs-on: macos-26
-    timeout-minutes: 180
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 420
+    env:
+      UNIXNU_TOOLCHAIN: /home/runner/unixnu-toolchain
+      YLP_IOGRAPHICS_DIR: ${{ github.workspace }}/iographics
     steps:
       - uses: actions/checkout@v4
         with:
@@ -59,6 +74,237 @@ jobs:
           repository: dfydck1214/UniXNU-honor-ylp-artifacts
           token: ${{ secrets.ARTIFACTS_TOKEN }}
           path: artifacts
+      - name: Checkout Apple IOGraphics headers for the HID compile
+        if: runner.os == 'Linux'
+        uses: actions/checkout@v4
+        with:
+          repository: apple-oss-distributions/IOGraphics
+          ref: 76285384ff0ce63965a21b8023bf6d7e447fcc19
+          path: iographics
+          fetch-depth: 1
+      - name: Patch YLP display archive script for Linux LLVM, IOGraphics and DriverKit headers
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('device/scripts/build-gop-legacy-display-27.py')
+          s = p.read_text()
+          old = "llvm = Path(run(['brew', '--prefix', 'llvm'], text=True).strip()) / 'bin'"
+          new = ("_llvm_objcopy = __import__('shutil').which('llvm-objcopy')\n"
+                 "llvm = Path(_llvm_objcopy).parent if _llvm_objcopy else Path(run(['brew', '--prefix', 'llvm'], text=True).strip()) / 'bin'")
+          assert s.count(old) == 1, s.count(old)
+          s = s.replace(old, new, 1)
+          anchor = "mac_sdk = Path(run(['xcrun', '--sdk', 'macosx', '--show-sdk-path'], text=True).strip())"
+          add = ("if os.environ.get('YLP_IOGRAPHICS_DIR'):\n"
+                 "    gfx = iohid_inc / 'IOKit/graphics'\n"
+                 "    if gfx.is_symlink() or gfx.exists():\n"
+                 "        gfx.unlink()\n"
+                 "    gfx.symlink_to((Path(os.environ['YLP_IOGRAPHICS_DIR']) / 'IOGraphicsFamily/IOKit/graphics').resolve())\n"
+                 "hev = iohid_inc / 'IOKit/hidevent'\n"
+                 "if hev.is_symlink() or hev.exists():\n"
+                 "    hev.unlink()\n"
+                 "hev.symlink_to((iohid_repo / 'IOHIDFamily').resolve())\n")
+          assert s.count(anchor) == 1, s.count(anchor)
+          s = s.replace(anchor, add + anchor, 1)
+          iig_block = r"""
+          # Generates the DriverKit headers the public IOHIDFamily headers include (the
+          # Linux validation host has no DriverKit SDK): xnu iokit/DriverKit/*.iig go
+          # through the same iig tool the Xcode DriverKit build uses.
+          import shutil as _shutil
+          _iig_tool = Path(os.environ.get('UNIXNU_TOOLCHAIN', '/opt/unixnu-linux')) / 'XcodeDefault.xctoolchain/usr/bin/iig'
+          if not _iig_tool.is_file():
+              raise SystemExit(f'unixnu iig not found: {_iig_tool}')
+          _xnu_work = (ROOT / '.cache/xnu-work').resolve()
+          _dk_src = _xnu_work / 'iokit/DriverKit'
+          if not _dk_src.is_dir():
+              raise SystemExit(f'xnu DriverKit sources missing: {_dk_src}')
+          def _iig_generate(inp, out, extra=()):
+              out.parent.mkdir(parents=True, exist_ok=True)
+              res = subprocess.run([str(_iig_tool), '--def', str(inp), '--header', str(out),
+                                    '--impl', str(out.with_name(out.stem + '.iig.cpp')),
+                                    '--edits', str(out.with_name(out.stem + '.edits')),
+                                    '--framework-name', out.parent.name, '--',
+                                    '-I', str(iohid_inc), '-I', str(mac_kern_hdrs), '-I', str(mac_sdk / 'usr/include'),
+                                    '-I', str(_xnu_work / 'iokit'), '-I', str(_xnu_work / 'osfmk'),
+                                    '-I', str(_xnu_work / 'bsd'), '-I', str(_xnu_work / 'libkern'),
+                                    '-I', str(_xnu_work / 'EXTERNAL_HEADERS'),
+                                    '-x', 'c++', '-std=gnu++2b', '-fblocks', '-D__IIG=1',
+                                    '-DDRIVERKIT_PRIVATE=1', '-DPRIVATE_WIFI_ONLY=1', '-DXNU_PLATFORM_MacOSX=1', *extra],
+                                   capture_output=True, text=True)
+              if res.returncode or not out.is_file():
+                  print(res.stdout[-4000:])
+                  print(res.stderr[-4000:])
+                  raise SystemExit(f'iig failed for {inp}')
+              print('iig header', out.relative_to(iohid_inc), out.stat().st_size)
+          _dk_inc = iohid_inc / 'DriverKit'
+          _dk_inc.mkdir(parents=True, exist_ok=True)
+          for _f in sorted(_dk_src.rglob('*')):
+              if _f.is_file() and _f.suffix in ('.h', '.hpp'):
+                  _d = _dk_inc / _f.relative_to(_dk_src)
+                  _d.parent.mkdir(parents=True, exist_ok=True)
+                  _shutil.copyfile(_f, _d)
+          for _iig in sorted(_dk_src.glob('*.iig')):
+              _iig_generate(_iig, _dk_inc / (_iig.stem + '.h'))
+          _hid_inc = iohid_inc / 'HIDDriverKit'
+          _hid_inc.mkdir(parents=True, exist_ok=True)
+          for _f in sorted((iohid_repo / 'IOHIDFamily').glob('*.h')):
+              if not (_hid_inc / _f.name).exists():
+                  _shutil.copyfile(_f, _hid_inc / _f.name)
+          # HIDDriverKit .iig include <DriverKit/IOTypes.h>, whose `#if KERNEL` lines break once
+          # OSObject.iig defines KERNEL=IIG_KERNEL. Pre-include the SDK (unifdef'd) IOTypes.h so its
+          # __IOKIT_IOTYPES_H guard makes the source copy a no-op, as IOHIDDeviceTypes.h already does.
+          for _iig in sorted((iohid_repo / 'HIDDriverKit').glob('*.iig')):
+              _iig_generate(_iig, _hid_inc / (_iig.stem + '.h'), extra=('-include', 'IOKit/IOTypes.h'))
+          """
+          kern_anchor = "mac_kern_hdrs = mac_sdk / 'System/Library/Frameworks/Kernel.framework/Versions/A/Headers'"
+          assert s.count(kern_anchor) == 1, s.count(kern_anchor)
+          s = s.replace(kern_anchor + "\n", kern_anchor + "\n" + iig_block, 1)
+          p.write_text(s)
+          print('patched build-gop-legacy-display-27.py LLVM lookup, IOGraphics header and iig DriverKit headers')
+          PY
+      - name: Patch Linux kernel environment for arm64e iPadOS 27 profiles
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          git -C UniXNU apply - <<'PATCH'
+          --- a/scripts/unixnu/kernel.py
+          +++ b/scripts/unixnu/kernel.py
+          @@ -112,13 +112,26 @@
+                   if not path.exists():
+                       raise Error(f'{path} missing; run "sudo scripts/linux/setup-toolchain.py {toolchain}"')
+               fakeroot = ctx.tree / '.cache/fakeroot'
+          +    # Profile-aware Linux target: the arch/os profiles pick arm64 vs arm64e and the deployment
+          +    # version (the iPadOS 27 profile is arm64e; the upstream helper assumed plain arm64 iOS 17).
+          +    profile_os = ctx.board.get('os', {})
+          +    profile_arch = profile_os.get('arch', 'arm64')
+          +    ios_version = profile_os.get('ios_version', '17.0')
+          +    extra_flags = '-mllvm -disable-atexit-based-global-dtor-lowering'
+          +    if profile_arch == 'arm64e':
+          +        # What Apple clang predefines for arm64e: sched_clutch.c requires the CAS
+          +        # implementation of os_atomic_rmw_loop (OS_ATOMIC_USE_LLSC == 0) and ptrauth
+          +        # code needs the function-pointer type discrimination flag.
+          +        extra_flags = ('-fptrauth-function-pointer-type-discrimination ' + extra_flags +
+          +                       ' -D__ARM_ARCH_8_2__=1 -D__ARM_ARCH_8_3__=1 -D__ARM_ARCH_8_4__=1 -D__ARM_ARCH_8_5__=1')
+               return {'PATH': os.pathsep.join([str(clt / 'bin'), str(toolchain / 'bin'), os.environ.get('PATH', '')]),
+                       'LC_ALL': 'C', 'CLT_PREFIX': str(clt), 'XCTOOLCHAIN_PREFIX': str(xctoolchain),
+                       'XNU_TOOLCHAIN_BIN': f'{clt / "bin"} {xctoolchain / "bin"}',
+          -            'UNIXNU_SDKROOT': str(fakeroot), 'UNIXNU_SDK_VERSION': '17.0',
+          +            'UNIXNU_SDKROOT': str(fakeroot), 'UNIXNU_SDK_VERSION': ios_version,
+                       'UNIXNU_PLATFORM_PATH': str(fakeroot / 'Platforms/iPhoneOS.platform'),
+          -            'CROSS_CLANG': str(toolchain / 'llvm/bin/clang'), 'DARWIN_TRIPLE': 'arm64-apple-ios17.0',
+          -            'CROSS_EXTRA_FLAGS': '-mllvm -disable-atexit-based-global-dtor-lowering',
+          +            'CROSS_CLANG': str(toolchain / 'llvm/bin/clang'),
+          +            'DARWIN_TRIPLE': f'{profile_arch}-apple-ios{ios_version}',
+          +            'CROSS_EXTRA_FLAGS': extra_flags,
+                       'CCC_OVERRIDE_OPTIONS': '# +-Wno-missing-designated-field-initializers +-Wno-unused-but-set-global'}
+
+
+          PATCH
+      - name: Patch fileset RELEASE reference builder for the Linux host toolchain
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          git -C UniXNU apply - <<'PATCH'
+          diff --git a/scripts/build-fileset-release-reference.py b/scripts/build-fileset-release-reference.py
+          index 2e87000..d93ae71 100644
+          --- a/scripts/build-fileset-release-reference.py
+          +++ b/scripts/build-fileset-release-reference.py
+          @@ -124,6 +124,20 @@ def main():
+                   (output/'source-sha256.json').write_text(json.dumps(manifest,indent=2)+'\n')
+               env = dict(os.environ, KERNEL_SDKROOT=str(sdk),
+                          XNU_AVAILABILITY_PL=str(sdk/'usr/local/libexec/availability.pl'))
+          +    # A Linux host compiles xnu's SETUP tools with the distribution compiler; mirror what
+          +    # scripts/build-xnu-4k-baseline.sh exports there (host compiler wrapper, migcom, and the host
+          +    # make variables macOS makefiles otherwise read from sysctl).
+          +    host_args = []
+          +    if os.uname().sysname == 'Linux':
+          +        clt = os.environ.get('CLT_PREFIX')
+          +        if not clt:
+          +            raise SystemExit('CLT_PREFIX is not set; run inside the Linux kernel build')
+          +        env.update(PLATFORM='iPhoneOS', HOST_CC=clt + '/bin/xnu-host-cc', MIGCOM=clt + '/libexec/migcom')
+          +        jobs = os.cpu_count() or 1
+          +        host_args = ['TIGHTBEAMC=tightbeamc-not-supported', 'BUILD_DSYM=0',
+          +                     'MEMORY_SIZE=' + str(os.sysconf('SC_PHYS_PAGES') * os.sysconf('SC_PAGE_SIZE')),
+          +                     'SYSCTL_HW_PHYSICALCPU=' + str(jobs), 'SYSCTL_HW_LOGICALCPU=' + str(jobs),
+          +                     'LD_KERNEL_LIBS=' + str(sdk / 'usr/local/lib/kernel/libcc_kext.a')]
+               flags = '-Wno-reserved-identifier -Wno-pre-c11-compat -Wno-missing-designated-field-initializers -Wno-suggest-override -Wno-unnecessary-virtual-specifier -Wno-suggest-destructor-override -Wno-ms-bitfield-padding -DXNU_NATIVE_PAN=1 -DXNU_SOURCE_CORECRYPTO14=1 -DXNU_BOOT_PROGRESS=0'
+               args = ['make','-C',str(source),'build','SDKROOT=iphoneos',
+                   'ARCH_CONFIGS=ARM64','MACHINE_CONFIGS=BCM2837','KERNEL_CONFIGS=RELEASE',
+          @@ -141,6 +155,7 @@ def main():
+                                                   *map(str,archives),*(f'-Wl,-force_load,{p}' for p in forced)]),
+                   'XNU_EXTERNAL_KERNEL_ARCHIVES='+' '.join(map(str,archives+forced)),
+                   f'OBJROOT={output}/{mode}-obj',f'SYMROOT={output}/{mode}-sym',f'DSTROOT={output}/{mode}-dst']
+          +    args += host_args
+               (output/f'{mode}-command.json').write_text(json.dumps(args,indent=2)+'\n')
+               with (output/f'{mode}-build.log').open('w') as log:
+                   result = subprocess.run(args,cwd=root,env=env,stdout=log,stderr=subprocess.STDOUT)
+          @@ -152,4 +167,6 @@ def main():
+               require_link_phase(output / f'{mode}-obj/RELEASE_ARM64_BCM2837', options.lto,
+                                  result.returncode, build_log, output / f'{mode}-build.log')
+          -    stub_names = sorted(set(re.findall(r'^\s+"(_(?:native_[a-z0-9_]+|boot_log_[a-z0-9_]+|boot_cache_input_capture))"', build_log, re.M)))
+          +    # The RELEASE pgo profile pulls in the LLVM profile runtime from OSKext.cpo; the Linux
+          +    # toolchain libcc_kext.a has no profile runtime (0005 only drops pgo from DEVELOPMENT).
+          +    stub_names = sorted(set(re.findall(r'^\s+"(_(?:native_[a-z0-9_]+|boot_log_[a-z0-9_]+|boot_cache_input_capture|__llvm_profile_[a-z0-9_]+))"', build_log, re.M)))
+               if stub_names:
+          @@ -165,8 +182,13 @@ def main():
+               objects = linked_objects(output / f'{mode}-obj/RELEASE_ARM64_BCM2837', options.lto)
+               objects += list(map(str, archives + forced))
+               names = set()
+          +    # On Linux xcrun resolves to the cctools nm built without LTO support, which stops on the
+          +    # LTO objects of this pass; llvm-nm reads Mach-O objects, archives and bitcode alike.
+          +    nm = ['llvm-nm'] if host_args else ['xcrun', 'nm']
+               for i in range(0, len(objects), 100):
+          -        listed = subprocess.run(['xcrun', 'nm', '-gUj', *objects[i:i + 100]], capture_output=True, text=True, check=True)
+          +        listed = subprocess.run([*nm, '-g', '-U', '-j', *objects[i:i + 100]], capture_output=True, text=True)
+          +        if listed.returncode:
+          +            raise SystemExit('%s failed (%d): %s' % (' '.join(nm), listed.returncode, listed.stderr[:2000]))
+                   names.update(symbol for symbol in listed.stdout.splitlines() if symbol.startswith('_') and ' ' not in symbol)
+               removed = []
+               for filename in ('Private.exports', 'Private.arm64.exports'):
+          PATCH
+      - name: Restore Linux cross toolchain cache
+        if: runner.os == 'Linux'
+        uses: actions/cache@v4
+        with:
+          path: /home/runner/unixnu-toolchain
+          key: unixnu-linux-toolchain-v1-${{ hashFiles('UniXNU/scripts/linux/setup-toolchain.py', 'UniXNU/scripts/linux/llvm-xnu-builtin-type.patch') }}
+      - name: Install Linux cross toolchain and EDK2 host tools
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends llvm llvm-dev clang lld acpica-tools nasm
+          llvm_config=$(command -v llvm-config || ls /usr/lib/llvm-*/bin/llvm-config | sort -V | tail -n 1)
+          sudo -E python3 UniXNU/scripts/linux/setup-toolchain.py "$UNIXNU_TOOLCHAIN" -j "$(nproc)" --llvm-config "$llvm_config"
+          llvm_dir=$(dirname "$(readlink -f "$llvm_config")")
+          for t in "$llvm_dir"/*; do
+            n=$(basename "$t")
+            if [ ! -e "/usr/local/bin/$n" ]; then sudo ln -s "$t" "/usr/local/bin/$n"; fi
+          done
+          for t in clang lld-link llvm-lib llvm-rc llvm-objcopy llvm-nm dtc fdtput fdtget mformat mcopy; do
+            command -v "$t" >/dev/null || { echo "missing host tool: $t"; exit 1; }
+          done
+          df -h "$GITHUB_WORKSPACE"
+      - name: Install Darwin host metric shims (sysctl, sw_vers)
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          if [ ! -e /usr/sbin/sysctl.real ]; then sudo mv /usr/sbin/sysctl /usr/sbin/sysctl.real; fi
+          sudo tee /usr/sbin/sysctl >/dev/null <<'EOF'
+          #!/bin/sh
+          case "$2" in
+            hw.physicalcpu|hw.logicalcpu) echo 4 ;;
+            hw.memsize) echo 4294967296 ;;
+            *) exec /usr/sbin/sysctl.real "$@" ;;
+          esac
+          EOF
+          sudo chmod +x /usr/sbin/sysctl
+          printf '#!/bin/sh\necho 26.0\n' | sudo tee /usr/local/bin/sw_vers >/dev/null
+          sudo chmod +x /usr/local/bin/sw_vers
+          sysctl -n hw.memsize
+          sysctl -n hw.physicalcpu
+          sw_vers -productVersion
       - name: stage YLP binary modules
         run: |
           set -euo pipefail
@@ -66,6 +312,7 @@ jobs:
           cp -R artifacts/Binaries/ylp uefi-ylp/Binaries/ylp
           test -f uefi-ylp/Binaries/ylp/QcomPkg/Drivers/ChipInfo/ChipInfo.inf
       - name: tools
+        if: runner.os == 'macOS'
         run: |
           brew install dtc llvm lld cmake mtools blacktop/tap/ipsw
           # Fail fast, naming the tool, before forty minutes of build.
