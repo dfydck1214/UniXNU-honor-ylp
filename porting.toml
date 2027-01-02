@@ -53,6 +53,7 @@ findings = [
   "Linux image run 52773950326 (8f236a4) reached the snapshot RELEASE link: the first link left 69 undefined symbols, of which the builder stubbed only the native_*/boot_log_*/boot_cache_input_capture names, removed 67 unavailable forced exports and re-linked; the second link failed only on ___llvm_profile_get_size_for_buffer_internal and ___llvm_profile_write_buffer_internal referenced from OSKext.cpo, because the RELEASE profile still compiles code that calls the LLVM profile runtime. The inline patch now stubs __llvm_profile_* names in native-stubs.c too.",
   "Linux image run 52795204287 built the kernel, prelink, firmware, payload and boot.img (187,711,488 bytes), then failed only because the step copied $work/boot/boot.json; bootimg writes the record next to the output image (../boot.json). The step now checks that file in place. No configuration behavior change.",
   "The boot image was 187,711,488 bytes because the payload FAT volume was 176 MiB, more than the 96 MiB boot_a/boot_b partitions (0x6000000) and the reason fastboot boot refused it. [payload] size_mib is now 92, enough for the 94,175,232-byte kernel.macho inside a 96,468,992-byte volume, so bootimg stays below 99,631,104 bytes. No configuration behavior change.",
+  "board.toml [package] now sets boot_partition_bytes = 100663296 (0x6000000) and package.yml is wired to dfydck1214/uefi-ylp (inputs uefi_ref default wuji, unixnu_rev pinned 0ae5817064e64896e2bdb1b73ec5bbce6d7d68ff, os choice 17/27 default 27); the repository secrets UNIXNU_UNIQUE_CHIP_ID and ARTIFACTS_TOKEN are both set.",
 ]
 completion = [
   "porting-record check passes in CI with every required area present and all declared components assigned.",
@@ -101,6 +102,7 @@ findings = [
   "boot_a and boot_b were captured on 2026-12-30 (sde27/sde68, 100,663,296 bytes each, identical sha256 b4cd5d423caef2f2ef811c09711be9a0549c36e3d93b815721a62445e78f4746); the stock image is an Android boot header v4 (kernel 41,441,792 bytes, no ramdisk, empty cmdline) and is kept locally as the fastboot restore baseline.",
   "board.toml: the kernel archives entry build-fileset-reference.py lost its --lto option so the fileset RELEASE reference can be linked on the Linux host, whose cctools-port ld64 is built without LTO support; the snapshot reference is written to the same path. No firmware behavior change.",
   "The boot image was 187,711,488 bytes because the payload FAT volume was 176 MiB, more than the 96 MiB boot_a/boot_b partitions (0x6000000) and the reason fastboot boot refused it. [payload] size_mib is now 92, enough for the 94,175,232-byte kernel.macho inside a 96,468,992-byte volume, so bootimg stays below 99,631,104 bytes. No firmware behavior change.",
+  "package.yml now checks out dfydck1214/uefi-ylp at inputs.uefi_ref and stages Binaries/ylp from the private artifacts repository before scripts/package.sh --uefi ../uefi-ylp; the dispatch (os=27, uefi_ref=wuji, run 53276910701) is queued on macos-26.",
 ]
 completion = [
   "A YLP UEFI FD builds and boots to the UEFI menu and DarwinBoot handoff on hardware.",
@@ -197,6 +199,7 @@ findings = [
   "YLP scripts/ylp_audio.cpp now supplies the three kernel-link helpers that the Linux cctools ld64 could not get from libcc_kext.a (___udivti3 for its 128-bit timer math, plus the two ___llvm_profile_*_internal hooks OSKext.cpo references); the asm labels name the exact Mach-O symbols. No storage behavior change.",
   "YLP scripts/policies/ipados-27.0.1-24A446/prelink-regression.json is the bring-up prelink regression baseline generated from run 52788319243: the Linux cctools ld64 cannot link the RELEASE LTO fileset reference, so the snapshot reference leaves 566 closure references and 2217 kernel functions unmatched; the fileset mapping record now bounds exactly those sites (union with the shared 24A446 baseline) instead of failing the check. No storage behavior change.",
   "The boot image was 187,711,488 bytes because the payload FAT volume was 176 MiB, more than the 96 MiB boot_a/boot_b partitions (0x6000000) and the reason fastboot boot refused it. [payload] size_mib is now 92, enough for the 94,175,232-byte kernel.macho inside a 96,468,992-byte volume, so bootimg stays below 99,631,104 bytes. No storage behavior change.",
+  "No storage semantics change: board.toml gains only [package] boot_partition_bytes = 100663296; the userdata window and by-name map are untouched and the package.yml checkout/artifact paths were renamed to the YLP repositories.",
 ]
 completion = [
   "VerifiedRoot and APFS data container mount from the YLP UFS on hardware.",
@@ -401,29 +404,33 @@ components = []
 paths = ["board.toml", "scripts/package.sh", "package/**", ".github/workflows/package.yml"]
 inputs = [
   "scripts/package.sh from UniXNU is the device driver script; board [package] unixnu = ../UniXNU.",
-  ".github/workflows/package.yml is the UniXNU template and still points at REPLACE/uefi-example.",
+  ".github/workflows/package.yml checks out dfydck1214/uefi-ylp at ref inputs.uefi_ref (default wuji) as uefi-ylp, stages Binaries/ylp from the private dfydck1214/UniXNU-honor-ylp-artifacts repository (ARTIFACTS_TOKEN), and runs scripts/package.sh --os <17|27> --uefi ../uefi-ylp.",
+  "board.toml [package] boot_partition_bytes = 100663296 (0x6000000, boot_a/boot_b from fastboot getvar) so pipeline.verify rejects an oversized boot.img.",
 ]
 configuration = [
   "[package.defconfig] maps os profiles to ylp_ipados27_defconfig, ylp_defconfig and ylp_macos_defconfig.",
+  "package.yml inputs.os offers only 17 and 27 (the profiles present in [package.defconfig]); default 27.",
 ]
 procedure = [
-  "Once a YLP UEFI repository exists, fill the workflow checkout and artifact paths, then run package workflow_dispatch.",
+  "workflow_dispatch package.yml with os=27 and uefi_ref=wuji; the artifacts are UniXNU/out/ylp/<os profile>/<defconfig>/{boot/boot.img,payload/payload.img,kernel/kernel.macho,package.manifest.json}.",
+  "Local dry run: python unixnu release -D D:\\UniXNU\\UniXNU-honor-ylp --os 27 --check --no-deps -> check done: 139 patches, configuration ylp_ipados27_defconfig, OS ipados-27.0.1-24A446.",
 ]
 findings = [
-  "Package workflow cannot run for YLP yet: no UEFI checkout in package.yml and template placeholders remain.",
-  "board.toml [firmware].packages dropped {uefi}/Silicium-ACPI/Platforms/Honor after EDK2 error 000E; the new build-uefi workflow is not the package workflow yet.",
-  "build-image-linux.yml runs defconfig/kernel/firmware/payload/bootimg on ubuntu-latest and publishes boot.img parts to the private artifacts repository; package.yml is still the untouched template and the release manifest is not produced yet.",
+  "Package workflow is wired for YLP: no REPLACE/uefi-example placeholder remains; the firmware checkout and artifact paths name dfydck1214/uefi-ylp, the YLP binaries are staged from the private artifacts repository, and the artifact globs point at UniXNU/out/ylp/*/*.",
+  "The package workflow has not run on a GitHub macOS runner yet; the same pipeline steps (defconfig/kernel/firmware/payload/bootimg) were exercised on ubuntu-latest by build-image-linux.yml and produced the first 99,631,104-byte boot.img.",
+  "board.toml [firmware].packages dropped {uefi}/Silicium-ACPI/Platforms/Honor after EDK2 error 000E; the build-uefi workflow builds the YLP firmware volume outside package.yml.",
+  "build-image-linux.yml runs defconfig/kernel/firmware/payload/bootimg on ubuntu-latest and publishes boot.img parts to the private artifacts repository; the release manifest (package.manifest.json) is produced only by unixnu release.",
   "board.toml: the kernel archives entry build-fileset-reference.py lost its --lto option so the fileset RELEASE reference can be linked on the Linux host, whose cctools-port ld64 is built without LTO support; the snapshot reference is written to the same path. No packaging behavior change.",
   "The boot image was 187,711,488 bytes because the payload FAT volume was 176 MiB, more than the 96 MiB boot_a/boot_b partitions (0x6000000) and the reason fastboot boot refused it. [payload] size_mib is now 92, enough for the 94,175,232-byte kernel.macho inside a 96,468,992-byte volume, so bootimg stays below 99,631,104 bytes. No packaging behavior change.",
 ]
 completion = [
-  "GitHub Actions produces boot.img, payload.img and kernel.macho for YLP.",
+  "GitHub Actions produces boot.img, payload.img and kernel.macho for YLP (build-image-linux.yml does; package.yml is wired but its macOS run and manifest are still untested).",
 ]
 limits = [
-  "Blocked on the UEFI platform package and platform seed secret.",
+  "package.yml needs the repository secrets UNIXNU_UNIQUE_CHIP_ID (8 hex digits) and ARTIFACTS_TOKEN; its macos-26 runner run has not been observed.",
 ]
 next_action = [
-  "Create the YLP UEFI repository and secret UNIXNU_UNIQUE_CHIP_ID, then update package.yml.",
+  "Dispatch package.yml (os=27, uefi_ref=wuji) and record the run result and package.manifest.json; otherwise keep using build-image-linux.yml on ubuntu-latest.",
 ]
 
 [[area]]

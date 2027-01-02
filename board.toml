@@ -116,6 +116,9 @@ bluetooth_target = "ios27"
 
 [package]
 unixnu = "../UniXNU"
+# boot_a / boot_b on YLP-W00 are 0x6000000 (96 MiB) each (fastboot getvar partition-size).
+# pipeline.verify refuses an image that does not fit the partition.
+boot_partition_bytes = 100663296
 
 [package.defconfig]
 "ipados-27.0.1-24A446" = "ylp_ipados27_defconfig"

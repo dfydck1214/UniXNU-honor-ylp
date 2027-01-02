@@ -1,10 +1,11 @@
 name: package
 
-# The example's copy of the packaging action (docs/porting/packaging.md). Replace the
-# firmware repository below with this board's; the device name appears in the artifact
-# paths. The platform seed comes from the repository secret UNIXNU_UNIQUE_CHIP_ID and is
-# baked into the images, so the run's artifacts belong to one device alone: download
-# them, then delete the run. Run it in a fork of the device repository.
+# YLP-W00 (Honor MagicPad 3 Pro 13.3) packaging action (docs/porting/packaging.md): the
+# YLP firmware volume comes from dfydck1214/uefi-ylp; the stock Qualcomm DXE blobs
+# (Binaries/ylp) are not in any public repository and are staged from the private
+# dfydck1214/UniXNU-honor-ylp-artifacts repository. The platform seed comes from the
+# repository secret UNIXNU_UNIQUE_CHIP_ID and is baked into the images, so the run's
+# artifacts belong to one device alone: download them, then delete the run.
 
 on:
   workflow_dispatch:
@@ -12,8 +13,18 @@ on:
       os:
         description: "OS profile of the images"
         type: choice
-        options: ["17", "26", "27"]
-        default: "17"
+        # Only profiles with an entry in board.toml [package.defconfig] are offered
+        # (17 -> ylp_defconfig, 27 -> ylp_ipados27_defconfig).
+        options: ["17", "27"]
+        default: "27"
+      uefi_ref:
+        description: "Branch/ref of dfydck1214/uefi-ylp"
+        type: string
+        default: "wuji"
+      unixnu_rev:
+        description: "Upstream UniXNU revision"
+        type: string
+        default: "0ae5817064e64896e2bdb1b73ec5bbce6d7d68ff"
 
 permissions:
   contents: read
@@ -34,13 +45,26 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: UniXNU/UniXNU
+          ref: ${{ inputs.unixnu_rev }}
           path: UniXNU
           submodules: recursive
       - uses: actions/checkout@v4
         with:
-          repository: REPLACE/uefi-example   # this board's firmware checkout
-          path: uefi-example
+          repository: dfydck1214/uefi-ylp   # this board's firmware checkout
+          ref: ${{ inputs.uefi_ref }}
+          path: uefi-ylp
           submodules: recursive   # the firmware volume builds from the checkout's submodules
+      - uses: actions/checkout@v4
+        with:
+          repository: dfydck1214/UniXNU-honor-ylp-artifacts
+          token: ${{ secrets.ARTIFACTS_TOKEN }}
+          path: artifacts
+      - name: stage YLP binary modules
+        run: |
+          set -euo pipefail
+          mkdir -p uefi-ylp/Binaries
+          cp -R artifacts/Binaries/ylp uefi-ylp/Binaries/ylp
+          test -f uefi-ylp/Binaries/ylp/QcomPkg/Drivers/ChipInfo/ChipInfo.inf
       - name: tools
         run: |
           brew install dtc llvm lld cmake mtools blacktop/tap/ipsw
@@ -67,7 +91,7 @@ jobs:
         env:
           UNIXNU_UNIQUE_CHIP_ID: ${{ secrets.UNIXNU_UNIQUE_CHIP_ID }}
           GITHUB_TOKEN: ${{ github.token }}
-        run: scripts/package.sh --os "${{ inputs.os }}" --uefi ../uefi-example
+        run: scripts/package.sh --os "${{ inputs.os }}" --uefi ../uefi-ylp
       - name: images
         uses: actions/upload-artifact@v4
         with:
@@ -75,7 +99,7 @@ jobs:
           retention-days: 1
           if-no-files-found: error
           path: |
-            UniXNU/out/example/*/*/boot/boot.img
-            UniXNU/out/example/*/*/payload/payload.img
-            UniXNU/out/example/*/*/kernel/kernel.macho
-            UniXNU/out/example/*/*/package.manifest.json
+            UniXNU/out/ylp/*/*/boot/boot.img
+            UniXNU/out/ylp/*/*/payload/payload.img
+            UniXNU/out/ylp/*/*/kernel/kernel.macho
+            UniXNU/out/ylp/*/*/package.manifest.json
