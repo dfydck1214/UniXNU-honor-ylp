@@ -25,6 +25,7 @@ procedure = [
   "Push to main; .github/workflows/porting-record.yml runs the same check on GitHub runners.",
 ]
 findings = [
+    "package.yml run 53280600730 (a1ba463) on ubuntu-latest completed the whole unixnu release path: kernel.macho 94,175,232 bytes sha256 59f9fd73dbe698595f901e6420fdcdcb0315d0c1a484a94a45c93e5279d44ed1, payload.img 96,468,992 bytes, boot.img 99,631,104 bytes sha256 ef2f31d894e361df69c6288f80948418fa63ded9da43c65f26158f48e2a186d2, package.manifest.json 16,468 bytes; artifact images-27, hardware_tested false.",
     "package.yml run 53278529973 (1f408d6) on ubuntu-latest built the kernel, firmware FD, payload and reached bootimg, then failed with device tree (--dtb) not found: None: unixnu release calls bootimg without an explicit --dtb and board.toml had no [bootimg] dtb key. board.toml now sets dtb = \"../device-tree/hardware.dtb\" (relative to ctx.tree).",
     "package.yml invokes scripts/package.sh through bash: the tracked file mode is 100644, so running it directly on a fresh checkout fails with Permission denied (exit 126); the host line runs the same package.sh on macOS and Linux.",
     "package.yml (configuration area): added a workflow_dispatch input runner (macos-26 default, ubuntu-latest) with runner.os-gated Linux steps (IOGraphics headers, display archive iig patch, arm64e kernel.py profile patch, fileset RELEASE patch, Linux toolchain cache/install, Darwin host metric shims); the macOS brew tools step is gated to runner.os == macOS.",
